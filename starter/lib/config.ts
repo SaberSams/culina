@@ -67,7 +67,7 @@ export function publicConfig() {
   const origin = canonicalOrigin();
   const timeZone = value("BUSINESS_TIME_ZONE", "America/Los_Angeles");
   new Intl.DateTimeFormat("en-US", { timeZone });
-  const name = value("BUSINESS_NAME", "Willow Kitchen");
+  const name = value("BUSINESS_NAME", "Food business");
   const category = pattern("RECIPE_CATEGORY", /^[A-Za-z][A-Za-z -]{0,59}$/, "Meals");
   const locationId = pattern("STOCK_LOCATION", /^[a-z][a-z0-9_-]{0,62}$/, "prep");
   const accent = pattern("BUSINESS_ACCENT", /^#[0-9a-f]{6}$/i, "#146452");
@@ -98,7 +98,7 @@ export function publicConfig() {
     accent,
     settings,
     plan,
-    description: value("BUSINESS_DESCRIPTION", "Seasonal meals and market favorites.", 300),
+    description: value("BUSINESS_DESCRIPTION", "Menu and upcoming events.", 300),
     stockName: value("STOCK_NAME", "Prep room"),
     sizes: { 1: "Single", 2: "Pair" },
   };
