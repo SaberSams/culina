@@ -4,19 +4,21 @@
 
 Report suspected vulnerabilities privately to the repository maintainer through a private GitHub security advisory, if enabled, or an existing private maintainer contact. Do not post credentials, customer data, exploit details or database dumps in public issues. Include the affected package/version, a minimal synthetic reproduction and expected impact. The maintainers have not committed to a response-time SLA.
 
-## Trust boundaries
+## Application and library boundaries
 
-Culina 0.1.0 is an embedded library, not an identity provider, API gateway or hosted multi-tenant service.
+Culina has a persistent [Next.js application](starter) and reusable libraries. The application supplies GitHub OAuth, encrypted host-bound session cookies, active membership lookup and origin checks through the [server adapter](docs/next-host.md). The public demo uses synthetic data. A different host must implement equivalent controls.
 
-| Boundary       | Culina provides                                                    | Integrator must provide                                                                                 |
+| Boundary       | Library provides                                                   | Host must provide                                                                                       |
 | -------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
 | Authentication | Identity normalization and principal lookup                        | Verified provider session, expiry/revocation and account linking                                        |
 | Authorization  | Role upper bounds and active-owner predicates on kitchen mutations | Authorize every server entry, including reads and photos; deny on missing identity or lookup failure    |
 | Isolation      | One dedicated database and one primary writable stock location     | Choose the connection using trusted server configuration; isolate database credentials per installation |
 | Publication    | Approval digest, evidence checks and public projection             | Trusted storage, human review, cache invalidation and withdrawal                                        |
-| Release        | Restricted registry and verified archive integrity                 | Least-privilege tokens, secure deployment and package access                                            |
+| Delivery       | Workspace contracts and optional archive checks                    | Trusted Git revision, locked install, compatible schema and isolated deployment secrets                 |
 
 The general auth library recognizes GitHub and Google subjects; kitchen persistence and the admin owner guard use GitHub-backed manager accounts. Google support in the auth library is **not** Google-backed kitchen provisioning.
+
+Keep the operator login, initial owner ID and seed controls outside the application environment. Do not commit local settings, use production databases for testing or trust a production domain variable as evidence of a production deployment. Give each installation its own restricted database role, OAuth registration, canonical origin and session key. The application uses PostgreSQL membership to establish access. Signing in alone cannot create an owner.
 
 ## Role policy
 
@@ -26,7 +28,7 @@ The general auth library recognizes GitHub and Google subjects; kitchen persiste
 | Manager  | Read     | Read       | Read       | Read       |
 | Employee | Read     | Denied     | Read       | Denied     |
 
-These are maximum permissions from `permits`; `configureAdmin` further restricts roles and enabled features. Neither function protects a network route automatically. Catalog publication and costing are outside these four policy areas and need explicit host authorization.
+These are maximum permissions from `permits`; `configureAdmin` further restricts roles and enabled features. Neither function protects a network route automatically. The persistent host restricts catalog, costing and production extensions to owners. Custom integrations must enforce their own extension policy.
 
 ## Integration checklist
 
@@ -49,6 +51,6 @@ The server-only [Next.js host adapter](docs/next-host.md) binds one trusted inst
 
 ## Limitations
 
-The database has no built-in cross-tenant row-level security or user-session enforcement. Direct SQL access can bypass application rules. The primary location restricts stock writes, not reads for every historical row. Some writes use atomic guarded statements rather than the transaction helper. No package provides rate limiting, CSRF protection, session management, encryption key management or a compliance certification.
+The database has no built-in cross-tenant row-level security or user-session enforcement. Direct SQL access can bypass application rules. The primary location restricts stock writes, not reads for every historical row. Some writes use atomic guarded statements rather than the transaction helper. The included application supplies OAuth state and PKCE checks, cookie sessions and mutation origin checks. Operators remain responsible for rate limiting, proxy trust, secret rotation, logging and deployment protection.
 
 See [architecture](ARCHITECTURE.md), [database](docs/database.md), [transactions](docs/transaction-hardening.md) and [API reference](docs/api.md).

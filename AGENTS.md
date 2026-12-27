@@ -2,7 +2,7 @@
 
 ## Scope
 
-Culina is an independent TypeScript library. Preserve reusable package contracts and avoid business-specific names, data, routes, credentials or assumptions in domain logic. Integrators own branding, authentication provider configuration, database credentials, deployment and application wiring.
+Culina is a self-hostable food business platform with reusable TypeScript workspaces. Preserve their contracts and keep business-specific names, data, credentials and assumptions outside domain logic. Keep the persistent Next.js application, the isolated demo and the optional standalone export distinct. See the [framework decision](docs/decisions/005-framework.md).
 
 - Consult the package export maps and tests before changing public APIs. Never import private build output from another package.
 - Keep runtime and browser entry points separate from operator scripts and Node-only helpers.
@@ -11,7 +11,7 @@ Culina is an independent TypeScript library. Preserve reusable package contracts
 
 ## Branches and releases
 
-Start work from `dev` and open a pull request into `dev`. Promote reviewed changes to `main` separately. Do not publish packages or bump the candidate for unrelated changes. Follow [release policy](docs/releases.md); all publication requires explicit manual dispatch of the appropriate pinned version on dev or main. Pushes and PRs stage archives only.
+Start work from `dev` and open a pull request into `dev`. Promotion to `main` and publication each require explicit approval. Retain SHA-256 Git support. Keep the legacy [archive policy](docs/releases.md) separate from platform delivery. Leave the candidate unchanged for unrelated work. Pushes and PRs cannot publish.
 
 ## Checks
 

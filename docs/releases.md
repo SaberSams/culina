@@ -1,6 +1,8 @@
-# Versioning and release gates
+# Legacy package versioning and release gates
 
-Culina distributes eight coordinated ESM packages through restricted GitHub Packages. This procedure describes the current release automation, not the availability of any particular released version.
+The platform builds from repository sources. Its [migration and promotion plan](framework-migration.md) is independent of the eight-package archive pipeline described here. A standard source installation requires no registry token.
+
+The public repository can stage archives for regression tests. The publication job requires a private repository, so the historical publication procedures below are inactive here. Do not enable them as part of a platform deployment. Archive availability must be checked separately.
 
 ## Registry access and installation
 

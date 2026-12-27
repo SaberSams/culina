@@ -1,8 +1,8 @@
 # @sabersams/culina-dashboard
 
 **Private development package, not a published release.** This workspace provides a shared
-administration shell, overview, and authorized host-page composition boundary. It composes the existing operational screens without replacing domain or permission APIs. It does not yet
-provide a deployable Next.js application, authentication provider or database. The server-only
+administration shell, overview, and authorized host-page composition boundary. It composes the existing operational screens without replacing domain or permission APIs. The [application host](../../starter)
+supplies the Next.js routes, GitHub session and database adapters. The server-only
 App Router binding is documented in the [Next.js host adapter guide](../../docs/next-host.md). See the
 [architecture decision](../../docs/decisions/004-dashboard-package.md) for planned work.
 
@@ -243,7 +243,7 @@ See [UI module contracts](../ui/README.md#dashboard-modules) for service and rou
 The cost scenario is an estimate, not an automatic selling-price recommendation; published
 prices come only from reviewed listing revisions. Public consumers must use the catalog
 `storefront` projection, not admin drafts or the raw service response. Employee shifts,
-availability, rosters, payroll and time tracking are not implemented; see [workforce scheduling scope review #58](https://github.com/SaberSams/culina/issues/58).
+availability, rosters, payroll and time tracking remain outside the implemented market calendar.
 Read-only recipe detail retains its prior behavior (no editor, temporary scaling or print control).
 No new permissions or inferred yields/prices are introduced.
 
