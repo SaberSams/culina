@@ -1,6 +1,6 @@
 # ADR 003 — Dashboard integration contract
 
-**Proposed for review in [issue #27](https://github.com/SaberSams/culina/issues/27).**
+**Historical proposal.** Issue numbers here refer to the preceding repository.
 
 An installation should be able to turn on inventory without providing a product store or production schema. A recipe reader should work for an employee without exposing prices or permitting edits. These two cases drive the separation between module registration, authorization and rendering.
 

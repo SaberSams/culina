@@ -1,6 +1,6 @@
 # ADR 004 — Shared dashboard composition package
 
-**Proposed for review in [Phase 25.1](https://github.com/SaberSams/culina/issues/45).**
+**Historical proposal for Phase 25.1.** Issue and run numbers here refer to the preceding repository.
 
 ## Context and decision
 
@@ -12,7 +12,7 @@ new source of authorization. Consumers will configure and install the same versi
 package while owning their public sites, session provider, credentials, database and deployment.
 
 The eight-package stable baseline for this work is 0.2.0: the
-[authorized main workflow run](https://github.com/SaberSams/culina/actions/runs/51392816930)
+historical main workflow run 51392816930
 at revision `b5fe84fe9684496ff10e011ba9988e84f28aa71bb81cd713217847c2bd53e31e`
 completed both verification and publication, including the registry integrity checks.
 A direct unauthenticated registry lookup returned HTTP 401, so current package availability
@@ -192,7 +192,7 @@ duplicated domain rules. The recipe print stylesheet hides dashboard chrome whil
 retaining the reader's existing card size, preview and overflow behavior.
 
 Market/event listings are public schedules; employee roster scheduling is a
-separate [scope review #58](https://github.com/SaberSams/culina/issues/58). Menu prices
+separate scope review #58. Menu prices
 require explicit approval of the exact listing revision; cost and price scenarios
 remain estimates requiring confirmed yields and input prices. Read-only employee
 recipe detail retains its original scope. The packed nine-package reference tests

@@ -1,5 +1,7 @@
 # Architecture
 
+See the [framework decision](docs/decisions/005-framework.md) and [migration plan](docs/framework-migration.md). The following describes the library layer. The Next.js host lives in [starter](starter), with an independent [demo](apps/demo).
+
 Culina is an npm workspace with eight currently released ESM packages and a ninth, private dashboard scaffold. The released packages form a coordinated version set. It does not provide an application server, OAuth service, centralized tenancy layer or deployment platform.
 
 The [dashboard integration proposal](docs/decisions/003-dashboard-contract.md) maps existing components to modules and defines host responsibilities. The [shared dashboard package decision](docs/decisions/004-dashboard-package.md) builds on that contract without changing the current release set.
