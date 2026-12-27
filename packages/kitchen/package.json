@@ -1,0 +1,58 @@
+{
+  "name": "@sabersams/culina-kitchen",
+  "version": "0.1.0-rc.1",
+  "description": "Private stock, purchasing and recipe workflows for one food business",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./cards": {
+      "types": "./dist/cards.d.mts",
+      "import": "./dist/cards.mjs"
+    },
+    "./recipe-scale": {
+      "types": "./dist/recipe-scale.d.mts",
+      "import": "./dist/recipe-scale.mjs"
+    },
+    "./scan-queue": {
+      "types": "./dist/scan-queue.d.mts",
+      "import": "./dist/scan-queue.mjs"
+    },
+    "./supplier-validation": {
+      "types": "./dist/supplier-validation.d.mts",
+      "import": "./dist/supplier-validation.mjs"
+    },
+    "./barcode-validation": {
+      "types": "./dist/barcode-validation.d.mts",
+      "import": "./dist/barcode-validation.mjs"
+    },
+    "./purchase-order-validation": {
+      "types": "./dist/purchase-order-validation.d.mts",
+      "import": "./dist/purchase-order-validation.mjs"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/prepare-package.mjs && tsc -p tsconfig.json"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SaberSams/culina.git",
+    "directory": "packages/kitchen"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted",
+    "tag": "rc"
+  },
+  "peerDependencies": {
+    "@sabersams/culina-core": "0.1.0-rc.1"
+  }
+}

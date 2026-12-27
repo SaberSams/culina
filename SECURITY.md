@@ -1,0 +1,54 @@
+# Security policy
+
+## Reporting a vulnerability
+
+Report suspected vulnerabilities privately to the repository maintainer through a private GitHub security advisory, if enabled, or an existing private maintainer contact. Do not post credentials, customer data, exploit details or database dumps in public issues. Include the affected package/version, a minimal synthetic reproduction and expected impact. The maintainers have not committed to a response-time SLA.
+
+## Trust boundaries
+
+Culina 0.1.0 is an embedded library, not an identity provider, API gateway or hosted multi-tenant service.
+
+| Boundary       | Culina provides                                                    | Integrator must provide                                                                                 |
+| -------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Authentication | Identity normalization and principal lookup                        | Verified provider session, expiry/revocation and account linking                                        |
+| Authorization  | Role upper bounds and active-owner predicates on kitchen mutations | Authorize every server entry, including reads and photos; deny on missing identity or lookup failure    |
+| Isolation      | One dedicated database and one primary writable stock location     | Choose the connection using trusted server configuration; isolate database credentials per installation |
+| Publication    | Approval digest, evidence checks and public projection             | Trusted storage, human review, cache invalidation and withdrawal                                        |
+| Release        | Restricted registry and verified archive integrity                 | Least-privilege tokens, secure deployment and package access                                            |
+
+The general auth library recognizes GitHub and Google subjects; kitchen persistence and the admin owner guard use GitHub-backed manager accounts. Google support in the auth library is **not** Google-backed kitchen provisioning.
+
+## Role policy
+
+| Role     | Overview | Inventory  | Recipes    | Purchasing |
+| -------- | -------- | ---------- | ---------- | ---------- |
+| Owner    | Read     | Read/write | Read/write | Read/write |
+| Manager  | Read     | Read       | Read       | Read       |
+| Employee | Read     | Denied     | Read       | Denied     |
+
+These are maximum permissions from `permits`; `configureAdmin` further restricts roles and enabled features. Neither function protects a network route automatically. Catalog publication and costing are outside these four policy areas and need explicit host authorization.
+
+## Integration checklist
+
+- Resolve the business and verified actor on the server for each request. Never accept an actor, role, schema, connection string or stock location as an authorization decision from the client.
+- Use parameterized queries, segregate runtime and migration credentials, and keep the database and server-only package imports out of client bundles.
+- Restrict authenticated mutation endpoints against request forgery and abuse. Validate all untrusted input; do not expose raw SQL errors or private recipe, inventory, supplier or quote data.
+- Do not treat an empty returned row set from a guarded supplier mutation as success. Check the operation's contract and re-read authorized state where necessary.
+- Protect backups, logs, private images and tokens. Revoke leaked tokens and review affected access and audit records.
+- Use disposable synthetic data for tests, review dependency changes and apply migration upgrades only after backup and rehearsal.
+
+## Dashboard integration
+
+Resolve the installation from trusted server context for every page, action and photo request. Reject unknown installations. Bind the account lookup, kitchen, operations schema, extension policy and cache invalidation to that same database. Use separate databases and credentials for independent installations. A schema name, stock location or globally unique record ID cannot enforce this boundary.
+
+Use `renderModule`, `submitModule` and `recipePhoto` inside authenticated server routes. Commands require both read and write access because validation can load private records. Direct calls to stores and custom routes still require independent authorization. Avoid shared caching of dashboard responses and private photos. A role change cannot retract content already delivered or cancel an authorized read in progress.
+
+Publish only the projected `storefront` result. Even `list(true)` returns internal drafts and approvals. Treat every client component prop as visible to the browser, including fields that never render. Return only the declared fields from custom adapters. Verify the final application bundle and serialized payloads after integration.
+
+The server-only [Next.js host adapter](docs/next-host.md) binds one trusted installation, checks the exact configured mutation Origin, delegates fresh session and active account checks, and prevents private photo caching. It does not implement provider session verification, cookie management, rate limiting, deployment isolation or proxy configuration.
+
+## Limitations
+
+The database has no built-in cross-tenant row-level security or user-session enforcement. Direct SQL access can bypass application rules. The primary location restricts stock writes, not reads for every historical row. Some writes use atomic guarded statements rather than the transaction helper. No package provides rate limiting, CSRF protection, session management, encryption key management or a compliance certification.
+
+See [architecture](ARCHITECTURE.md), [database](docs/database.md), [transactions](docs/transaction-hardening.md) and [API reference](docs/api.md).

@@ -1,0 +1,222 @@
+/* Tablet reference view and a physical 5-inch-wide kitchen index card. */
+.rc-scale,
+.rc-readable {
+  margin-bottom: 16px;
+}
+.rc-scale input[type="range"] {
+  accent-color: #a4262c;
+  margin: 0;
+  min-height: 40px;
+  padding: 0;
+  cursor: pointer;
+}
+.rc-scale .rc-bar {
+  margin: 0;
+  gap: 3px;
+}
+.rc-scale button {
+  min-height: 40px;
+}
+.rc-scale .rc-presets button {
+  flex: 1;
+  min-width: 38px;
+  padding: 5px;
+}
+.rc-target {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(110px, 155px) 78px;
+  gap: 10px;
+  align-items: end;
+  margin-top: 12px;
+}
+.rc-target b {
+  align-self: center;
+}
+.rc-target input,
+.rc-target select {
+  margin: 0;
+  min-height: 44px;
+}
+.rc-readable,
+.rc-print {
+  overflow-wrap: anywhere;
+  font-family: Arial, sans-serif;
+  line-height: 1.45;
+  font-size: clamp(17px, 1.4vw, 21px);
+}
+.read-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: #a4262c;
+  gap: 0.5em;
+  font-size: 1.45em;
+  font-weight: bold;
+  border-bottom: 0.075em solid #222;
+  padding-bottom: 0.2em;
+  margin-bottom: 0.4em;
+  line-height: 1.14;
+}
+.read-title span {
+  white-space: nowrap;
+}
+.read-info b,
+.read-storage b,
+.read-notes b,
+.read-allergens b {
+  margin-right: 0.35em;
+}
+.read-columns {
+  display: grid;
+  grid-template-columns: 38% 1fr;
+  gap: 1em;
+  margin: 1em 0;
+}
+.read-columns ol {
+  list-style: decimal;
+  margin: 0;
+  padding-left: 1.45em;
+}
+.read-columns li {
+  margin-top: 0.4em;
+}
+.read-line {
+  display: grid;
+  grid-template-columns: 40% minmax(0, 1fr);
+  gap: 0.25em;
+  border-bottom: 1px solid #ccc;
+  padding: 0.45em 0;
+}
+.read-storage {
+  padding: 0.45em;
+  background: #eee;
+  border-block: 1px solid #aaa;
+}
+.read-notes,
+.read-allergens {
+  margin-top: 0.45em;
+  white-space: pre-line;
+}
+.read-notes {
+  border-bottom: 1px solid #bbb;
+  padding-bottom: 0.25em;
+}
+.read-extra p {
+  white-space: pre-line;
+}
+.read-extra summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+.read-extra img {
+  max-width: 100%;
+  object-fit: contain;
+}
+@media screen and (max-width: 800px) {
+  .rc-readable .read-columns {
+    display: block;
+  }
+  .rc-readable .read-columns > div + div {
+    margin-top: 1em;
+  }
+  .rc-readable .read-title {
+    font-size: 1.25em;
+  }
+  .rc-target {
+    grid-template-columns: 1fr 78px;
+  }
+  .rc-target > :first-child {
+    grid-column: 1/-1;
+  }
+  .rc-scale {
+    padding: 12px;
+  }
+  .rc-layout .rc-actions {
+    position: static;
+    gap: 4px;
+  }
+  .rc-layout .rc-actions strong {
+    font-size: 13px;
+  }
+}
+.rc-print {
+  position: fixed;
+  top: 0;
+  left: -100in;
+  visibility: hidden;
+  width: 4.66in;
+  font-size: 9pt;
+  line-height: 1.12;
+  color: #111;
+}
+.rc-print .read-columns {
+  margin: 0.32em 0;
+  gap: 0.75em;
+  grid-template-columns: 37% minmax(0, 1fr);
+}
+.rc-print .read-title {
+  margin-bottom: 0.2em;
+  font-size: 1.3em;
+}
+.rc-print .read-line,
+.rc-print li {
+  margin: 0;
+  padding: 0.09em 0;
+  break-inside: avoid;
+}
+.rc-print .read-storage,
+.rc-print .read-notes,
+.rc-print .read-allergens {
+  padding: 0.15em 0;
+  margin: 0;
+}
+@page kitchen-card {
+  size: 5in 3in;
+  margin: 0.16in;
+}
+@media print {
+  body:has(.rc-print),
+  .admin-root:has(.rc-print),
+  .kitchen:has(.rc-print),
+  .rc-layout:has(.rc-print),
+  .rc-work:has(.rc-print) {
+    page: kitchen-card;
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    background: white !important;
+    width: auto !important;
+    max-width: none !important;
+  }
+  .kitchen:has(.rc-print) > .admin-top,
+  .rc-layout:has(.rc-print) > aside,
+  .rc-work:has(.rc-print) > :not(.rc-print) {
+    display: none !important;
+  }
+  .rc-print {
+    position: static;
+    visibility: visible;
+    page: kitchen-card;
+    print-color-adjust: exact;
+  }
+}
+
+/* Optional larger landscape index card. Keep the reader in control of page sizing. */
+.rc-print[data-card-size="4x6"] {
+  width: 5.66in;
+}
+@page kitchen-card-large {
+  size: 6in 4in;
+  margin: 0.16in;
+}
+@media print {
+  body:has(.rc-print[data-card-size="4x6"]),
+  .admin-root:has(.rc-print[data-card-size="4x6"]),
+  .kitchen:has(.rc-print[data-card-size="4x6"]),
+  .rc-layout:has(.rc-print[data-card-size="4x6"]),
+  .rc-work:has(.rc-print[data-card-size="4x6"]),
+  .rc-print[data-card-size="4x6"] {
+    page: kitchen-card-large;
+  }
+}

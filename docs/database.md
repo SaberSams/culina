@@ -1,0 +1,51 @@
+# Database model
+
+Culina uses a dedicated PostgreSQL database per installation. The authoritative schema is in [packages/db/sql](../packages/db/sql).
+
+| Domain              | Key tables                                                                                                                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Access and location | `manager_accounts`, `locations`, `culina_stock_location`                                                                                                                                  |
+| Stock               | `ingredient_catalog`, `inventory_balances`, `inventory_transactions`                                                                                                                      |
+| Counting            | `barcode_packages`, `inventory_count_sessions`, `inventory_count_scans`, `inventory_count_manual`, `inventory_count_applied`                                                              |
+| Purchasing          | `suppliers`, `supplier_ingredients`, `ingredient_supplier_preferences`, `purchase_orders`, `purchase_order_items`, `purchase_order_events`, `purchase_receipts`, `purchase_receipt_items` |
+| Recipes             | `recipe_cards`                                                                                                                                                                            |
+
+The schema is installed by `initialize` from `@sabersams/culina-db/migrations`, then a fresh installation is provisioned explicitly by an operator. Migration 001 installs primary location constraints on the neutral baseline. Migration 002 adds quantity constraints. Migration 003 adds balance revisions and records the opening state of each count. The ledger `culina_schema_migrations` records versions, checksums and origin. Applied migration files are immutable.
+
+Use fresh installation for an empty public schema. Adoption is an integration-specific operation for existing compatible data; it requires a trusted preparation callback, prior ledger verification and structural equivalence. Do not provision a fresh owner into an adopted database. See the [database package](../packages/db/README.md) for actual APIs and rollback rules.
+
+Optional application-specific migrations use `migrateApplication` with a separate ledger schema and advisory lock. Keep custom application migrations and seeds separate from Culina-managed storage. Rehearse every upgrade against disposable copies and take a verified backup before a production change.
+
+## Database integrity and identifiers
+
+- Primary stock location: a singleton designation references an active location. Migration 001 attaches location checks to balances, counts, orders and movements; other historical locations remain readable.
+- Recipe references: the database assigns a category letter followed by 00–99. Archived references stay reserved within their category. The internal recipe ID and revision are separate. Migration 001 uses advisory lock 1129663561 with subkey 112; keep the default recipe lock for the neutral baseline.
+- Relationships: foreign keys protect linked inventory, supplier, purchasing and count records. Receipt reversals are retained as events; the `active_purchase_receipts` view excludes reversed receipts.
+- Quantities: migration 002 rejects non-finite and invalid negative stock, preserves nullable unknown balances and allows negative movement deltas. Barcode and manual count quantities reject excess significant decimal scale instead of silently rounding. Existing invalid rows cause the migration to fail.
+- Operation identifiers: the movement operation index supports lookup but is not unique. The library serializes cooperating writers with advisory locks and validates exact retries. Direct SQL writers do not inherit that protection.
+
+The public core excludes listings, prices and production records. Their adapters require a separate operations schema. See [security](../SECURITY.md) for the isolation model and [transaction behavior](transaction-hardening.md) for concurrent writes.
+
+## Upgrading counts to migration 003
+
+Pause stock writes and run `initialize` in the original fresh or adoption mode before starting the matching kitchen package. The migration takes a table lock and assigns each existing balance a UUID. It preserves quantities, timestamps, prior checksums and count history. Older open counts have no reliable starting revisions. Review and cancel them, then start new counts. Keep older workers offline because they still use timestamps. For rollback, restore a verified pre-upgrade backup with matching packages or use a reviewed forward migration.
+
+An insert trigger records the visible balance revisions for the session's location. The runtime account needs permission to read balances when opening a count. Every balance update gets a new revision, even if the quantity stays the same. Completion locks the counted rows in ingredient order and rejects the entire count if a revision changed or was missing at opening. Uncounted balances can change during a physical spot count. Completing or cancelling a session clears its revision snapshot and keeps the audit records.
+
+## Managed module deployment
+
+Use the [database installation guide](../packages/db/README.md#managed-module-storage) for setup order. The optional installer uses the core transaction advisory lock. The operations schema has an independent culina_modules ledger keyed by module and integer version. Checksums cover each SQL file with normalized LF endings. Preserve released files and append versions. Neither enabling storage dependencies nor disabling a screen changes authorization or deletes data.
+
+- Catalog rows use UUIDs, JSON drafts, an owner reference and a revision beginning at one. Saving clears visibility and approval. Approval must be present exactly when visible.
+- Price records reference a core ingredient and recorder. Quantities must be positive with at most six decimal places. Dollar totals allow zero and at most two decimal places. An identity sequence resolves same-day ordering.
+- Production plans reference market and product listings and retain frozen estimates. Packing records the actual yield. Closing records the result. Cancellation retains the original plan. The database checks state and audit field consistency. The production adapter enforces allowed transitions.
+
+On re-entry the operator verifies history and replays the installed module set in a disposable comparison schema. Unknown histories, checksum mismatches or structural drift abort the entire optional upgrade. The operator needs database CREATE and access to core references. Module grants are deployment-specific and excluded from this structural comparison. Core verification continues to compare ACLs. Keep core grants consistent with the baseline and rehearse permission changes on a disposable copy.
+
+Use separate runtime and operator accounts. The startup reader needs schema USAGE, SELECT on the core ledger, locations and culina_stock_location, and SELECT on the operations ledger and required tables. Grant runtime domain permissions separately. Restrict schema creation and ledger writes to the operator. Do not grant untrusted roles CREATE in the search path. Pass the same validated schema to listingStore, priceBook and production.
+
+Existing custom layouts stay under their original migration owner. To switch, create a new managed schema, rehearse an explicit mapping of IDs, revisions, evidence and historical snapshots, and verify counts and permissions before redirecting adapters. The installer never imports legacy application rows. On failure, keep traffic on the previous configuration. For a committed additive change, roll back package versions and routes together and preserve the new tables. Restore a verified backup or use a reviewed forward migration for incompatible data changes.
+
+## Optional fresh runtime-role policy
+
+Fresh starter installations can call `initialize(db, { kind: "fresh", runtimeRole: "food_runtime" })` with a pre-created separate restricted login role. The operator's transaction grants the limited core API access and applies identical grants when replaying the core in its scratch schema; unexpected additional table/column ACLs still fail structural comparison. The default initializer remains unchanged. PostgreSQL row-lock statements require UPDATE on at least one column of the locked table, so the opt-in policy grants UPDATE only on `manager_accounts.created_at` and `culina_stock_location.singleton` for those tables; it cannot change identity, status, role or primary location. The operator must ensure dedicated database privileges, restricted role memberships and schema ownership; the host's operator separately grants optional module access. Use the same runtime role on upgrade. Legacy adoption is not changed. See [starter setup](../starter/README.md).

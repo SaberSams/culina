@@ -1,0 +1,108 @@
+import type { Session } from "./index.js";
+import { history } from "./history.generated.js";
+
+const coreRelations = [
+  "manager_accounts",
+  "locations",
+  "culina_stock_location",
+  "ingredient_catalog",
+  "inventory_balances",
+  "inventory_transactions",
+  "suppliers",
+  "supplier_ingredients",
+  "ingredient_supplier_preferences",
+  "purchase_orders",
+  "purchase_order_items",
+  "purchase_order_events",
+  "purchase_receipts",
+  "purchase_receipt_items",
+  "active_purchase_receipts",
+  "recipe_cards",
+  "barcode_packages",
+  "inventory_count_sessions",
+  "inventory_count_scans",
+  "inventory_count_manual",
+  "inventory_count_applied",
+];
+const stores = ["catalog", "costing", "production"] as const;
+export type Store = (typeof stores)[number];
+export type Installation = {
+  locationId: string;
+  schema?: string;
+  modules: readonly ("overview" | "inventory" | "purchasing" | "recipes" | Store)[];
+};
+
+/** A trusted deployment plan. Storage dependencies do not enable additional screens. */
+export function installationPlan(config: Installation) {
+  const { locationId, modules, schema } = config;
+  const supported = ["overview", "inventory", "purchasing", "recipes", ...stores];
+  if (
+    Object.keys(config).some((key) => !["schema", "modules", "locationId"].includes(key)) ||
+    typeof locationId !== "string" ||
+    !/^[a-z][a-z0-9_-]{0,62}$/.test(locationId) ||
+    !Array.isArray(modules) ||
+    new Set(modules).size !== modules.length ||
+    !modules.includes("overview") ||
+    modules.some((m) => !supported.includes(m))
+  )
+    throw Error("Invalid installation settings");
+  const required = stores.filter((m) => modules.includes(m) || modules.includes("production"));
+  if (
+    (required.length || schema !== undefined) &&
+    (typeof schema !== "string" ||
+      !/^[a-z][a-z0-9_]{0,62}$/.test(schema) ||
+      schema.startsWith("pg_") ||
+      ["public", "information_schema"].includes(schema))
+  )
+    throw Error("Invalid operations schema");
+  return { locationId, schema, required };
+}
+
+type Reader = Pick<Session, "query">;
+export async function checkCore(session: Reader, locationId: string) {
+  const { rows } = await session.query(
+    "SELECT version,checksum,origin FROM public.culina_schema_migrations ORDER BY version",
+  );
+  if (
+    rows.length !== history.core.length ||
+    rows.some(
+      (r, i) =>
+        r.version !== String(i + 1).padStart(3, "0") ||
+        r.checksum !== history.core[i] ||
+        !["fresh", "adopt"].includes(String(r.origin)) ||
+        r.origin !== rows[0]?.origin,
+    )
+  )
+    throw Error("Unexpected Culina migration history");
+  const absent = await session.query(
+    "SELECT name FROM unnest($1::text[]) AS required(name) WHERE to_regclass('public.'||name) IS NULL",
+    [coreRelations],
+  );
+  if (absent.rows.length) throw Error("Missing core relations");
+  const selected = await session.query(
+    "SELECT 1 FROM public.culina_stock_location s JOIN public.locations l ON l.id=s.location_id WHERE l.id=$1 AND l.active",
+    [locationId],
+  );
+  if (selected.rows.length !== 1) throw Error("Inactive or mismatched primary location");
+}
+
+/** Read only. The schema is a validated identifier, never a request parameter. */
+export async function installedVersions(session: Reader, schema: string) {
+  const versions = { catalog: 0, costing: 0, production: 0 };
+  const { rows } = await session.query(
+    `SELECT module,version,checksum FROM "${schema}".culina_modules ORDER BY module,version`,
+  );
+  for (const row of rows) {
+    const key = row.module as Store;
+    if (
+      !stores.includes(key) ||
+      row.version !== versions[key] + 1 ||
+      row.checksum !== history[key][versions[key]]
+    )
+      throw Error("Unexpected module migration history");
+    versions[key]++;
+  }
+  if (versions.production && (!versions.catalog || !versions.costing))
+    throw Error("Missing production storage dependency");
+  return versions;
+}

@@ -1,0 +1,53 @@
+{
+  "name": "@sabersams/culina-costing",
+  "version": "0.1.0-rc.1",
+  "description": "Historical recipe estimates and ingredient margins",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./calculator": {
+      "types": "./dist/calculator.d.ts",
+      "import": "./dist/calculator.js"
+    },
+    "./planning": {
+      "types": "./dist/planning.d.mts",
+      "import": "./dist/planning.mjs"
+    },
+    "./prices": {
+      "types": "./dist/prices.d.mts",
+      "import": "./dist/prices.mjs"
+    },
+    "./production": {
+      "types": "./dist/production.d.mts",
+      "import": "./dist/production.mjs"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/prepare-package.mjs && tsc -p tsconfig.json"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SaberSams/culina.git",
+    "directory": "packages/costing"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted",
+    "tag": "rc"
+  },
+  "peerDependencies": {
+    "@sabersams/culina-core": "0.1.0-rc.1",
+    "react": "^19.0.0",
+    "@sabersams/culina-catalog": "0.1.0-rc.1",
+    "@sabersams/culina-kitchen": "0.1.0-rc.1"
+  }
+}

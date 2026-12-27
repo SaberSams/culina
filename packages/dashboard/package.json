@@ -1,0 +1,48 @@
+{
+  "name": "@sabersams/culina-dashboard",
+  "version": "0.1.0-rc.1",
+  "description": "Shared Culina administration composition and host contracts",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "files": [
+    "dist",
+    "shell.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./server": {
+      "browser": null,
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    },
+    "./shell.css": "./shell.css"
+  },
+  "scripts": {
+    "build": "node ../../scripts/prepare-package.mjs && tsc -p tsconfig.json"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SaberSams/culina.git",
+    "directory": "packages/dashboard"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted",
+    "tag": "rc"
+  },
+  "peerDependencies": {
+    "@sabersams/culina-admin": "0.1.0-rc.1",
+    "@sabersams/culina-ui": "0.1.0-rc.1",
+    "@sabersams/culina-catalog": "0.1.0-rc.1",
+    "@sabersams/culina-costing": "0.1.0-rc.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

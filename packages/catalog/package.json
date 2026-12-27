@@ -1,0 +1,38 @@
+{
+  "name": "@sabersams/culina-catalog",
+  "version": "0.1.0-rc.1",
+  "description": "Reviewed public products and variants for private kitchens",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./listings": {
+      "types": "./dist/listings.d.mts",
+      "import": "./dist/listings.mjs"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/prepare-package.mjs && tsc -p tsconfig.json"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SaberSams/culina.git",
+    "directory": "packages/catalog"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted",
+    "tag": "rc"
+  },
+  "peerDependencies": {
+    "@sabersams/culina-auth": "0.1.0-rc.1"
+  }
+}

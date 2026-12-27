@@ -1,0 +1,16 @@
+node_modules/
+dist/
+packages/*/LICENSE
+coverage/
+*.tgz
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example
+*.pem
+.npmrc
+.DS_Store
+.eslintcache
+packages/db/src/sql.generated.ts
+packages/db/src/history.generated.ts

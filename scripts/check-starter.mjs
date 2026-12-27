@@ -1,0 +1,360 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { createServer } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+import { Client } from "pg";
+import { exportStarter } from "./create-starter.mjs";
+
+const port = Number(process.env.CULINA_CI_PORT);
+assert.ok(
+  Number.isInteger(port) && port > 0 && port <= 65535,
+  "Explicit disposable CI PostgreSQL service required",
+);
+const admin = new Client({
+  host: "127.0.0.1",
+  port,
+  user: "postgres",
+  database: "culina_ci",
+  password: "disposable-ci",
+  statement_timeout: 15000,
+});
+const directory = mkdtempSync(join(tmpdir(), "culina-starter-"));
+const app = join(directory, "app");
+const nonce = randomBytes(6).toString("hex");
+const profiles = [
+  {
+    name: "Willow Kitchen",
+    ingredient: "Rolled oats",
+    product: "Oat bites",
+    market: "Maple Market",
+    owner: "101",
+  },
+  {
+    name: "Cedar Bakery",
+    ingredient: "Bread flour",
+    product: "Cedar rolls",
+    market: "Cedar Fair",
+    owner: "202",
+  },
+];
+const provisioned = [];
+const children = [];
+const envBase = { ...process.env, NEXT_TELEMETRY_DISABLED: "1" };
+for (const key of Object.keys(envBase)) {
+  if (
+    /^(DATABASE_URL|MIGRATION_DATABASE_URL|OWNER_GITHUB_ID|APP_ORIGIN|GITHUB_CLIENT_ID|GITHUB_CLIENT_SECRET|SESSION_KEY|ALLOW_SYNTHETIC_SEED|BUSINESS_|SAMPLE_|STOCK_|RECIPE_CATEGORY|VERCEL|NODE_OPTIONS)/.test(
+      key,
+    )
+  )
+    delete envBase[key];
+}
+const run = (args, env = envBase) =>
+  execFileSync("npm", args, { cwd: app, env, stdio: "inherit", timeout: 240000 });
+const freePort = async () => {
+  const server = createServer();
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  const result = server.address().port;
+  await new Promise((ok) => server.close(ok));
+  return result;
+};
+function connection(user, password, name) {
+  return "postgresql://" + user + ":" + password + "@127.0.0.1:" + port + "/" + name;
+}
+function cookie(response, name) {
+  const value = response.headers.getSetCookie().find((raw) => raw.startsWith(name + "="));
+  assert.ok(value, "Missing cookie " + name);
+  return value.split(";")[0];
+}
+async function setup(profile, index) {
+  const name = "starter_" + nonce + "_" + index;
+  const operator = name + "_op",
+    runtime = name + "_rt";
+  const opPassword = randomBytes(16).toString("hex"),
+    rtPassword = randomBytes(16).toString("hex");
+  // Identifiers and passwords are generated locally and restricted to alphanumeric/underscore.
+  const entry = { name, operator, runtime };
+  provisioned.push(entry);
+  await admin.query("CREATE ROLE " + operator + " LOGIN PASSWORD '" + opPassword + "'");
+  await admin.query("CREATE ROLE " + runtime + " LOGIN PASSWORD '" + rtPassword + "'");
+  await admin.query("CREATE DATABASE " + name + " OWNER " + operator);
+  await admin.query("REVOKE CONNECT ON DATABASE " + name + " FROM PUBLIC");
+  await admin.query("GRANT CONNECT ON DATABASE " + name + " TO " + runtime);
+  const env = {
+    ...envBase,
+    APP_ORIGIN: "http://127.0.0.1:" + (await freePort()),
+    BUSINESS_NAME: profile.name,
+    BUSINESS_DESCRIPTION: "Fictional starter profile",
+    SAMPLE_PRODUCT: profile.product,
+    SAMPLE_INGREDIENT: profile.ingredient,
+    SAMPLE_MARKET: profile.market,
+    SAMPLE_DATE: "2032-05-01",
+    OWNER_GITHUB_ID: profile.owner,
+    DATABASE_URL: connection(runtime, rtPassword, name),
+    MIGRATION_DATABASE_URL: connection(operator, opPassword, name),
+    SESSION_KEY: randomBytes(32).toString("hex"),
+    GITHUB_CLIENT_ID: "synthetic_client",
+    GITHUB_CLIENT_SECRET: randomBytes(32).toString("hex"),
+  };
+  const op = new Client({ connectionString: env.MIGRATION_DATABASE_URL });
+  // Missing schema must fail closed.
+  assert.throws(() => run(["run", "check:startup"], env));
+  run(["run", "db:init"], env);
+  await op.connect();
+  try {
+    const res = await op.query(
+      "SELECT has_column_privilege($1,'manager_accounts','role','UPDATE') AS role_write, has_column_privilege($1,'manager_accounts','created_at','UPDATE') AS lock_column, has_table_privilege($1,'culina_schema_migrations','INSERT') AS ledger_write, has_schema_privilege($1,'public','CREATE') AS schema_create",
+      [runtime],
+    );
+    assert.deepEqual(res.rows, [
+      { role_write: false, lock_column: true, ledger_write: false, schema_create: false },
+    ]);
+  } finally {
+    await op.end();
+  }
+  run(["run", "db:upgrade"], env);
+  run(["run", "check:startup"], env);
+  run(["run", "db:sample"], { ...env, ALLOW_SYNTHETIC_SEED: "yes" });
+  assert.throws(() => run(["run", "db:sample"], { ...env, ALLOW_SYNTHETIC_SEED: "yes" }));
+  // Migration and owner credentials must not be present in runtime.
+  const runtimeEnv = { ...env };
+  delete runtimeEnv.MIGRATION_DATABASE_URL;
+  execFileSync(
+    process.execPath,
+    [
+      "--experimental-strip-types",
+      "--conditions=react-server",
+      resolve("tests/fixtures/starter-storage.mjs"),
+      runtime,
+      profile.owner,
+    ],
+    { cwd: app, env: runtimeEnv, stdio: "inherit", timeout: 30000 },
+  );
+  // OWNER_GITHUB_ID is used only by provider simulator in CI (not by application runtime).
+  const child = spawn(
+    process.execPath,
+    [
+      "--import",
+      resolve("tests/fixtures/starter-provider.mjs"),
+      join(app, "node_modules/next/dist/bin/next"),
+      "start",
+      "--hostname",
+      "127.0.0.1",
+      "--port",
+      new URL(env.APP_ORIGIN).port,
+    ],
+    { cwd: app, env: runtimeEnv, stdio: "inherit" },
+  );
+  children.push(child);
+  const get = (path, session = "") =>
+    fetch(env.APP_ORIGIN + path, {
+      headers: session ? { cookie: session } : {},
+      redirect: "manual",
+    });
+  let ready = false;
+  for (let i = 0; i < 80; i++) {
+    try {
+      assert.equal((await get("/")).status, 200);
+      ready = true;
+      break;
+    } catch {
+      if (child.exitCode !== null) break;
+      await delay(250);
+    }
+  }
+  assert.ok(ready, "Starter did not start");
+  async function login(code, wrongState = false) {
+    const begin = await get("/auth/login");
+    const stateCookie = cookie(begin, "culina-state");
+    assert.match(begin.headers.getSetCookie()[0], /HttpOnly/i);
+    assert.match(begin.headers.getSetCookie()[0], /SameSite=lax/i);
+    const query = new URL(begin.headers.get("location")).searchParams;
+    const state = query.get("state");
+    assert.equal(query.get("code_challenge_method"), "S256");
+    const challenge = query.get("code_challenge");
+    assert.match(challenge, /^[A-Za-z0-9_-]{43}$/);
+    return get(
+      "/auth/callback?" +
+        new URLSearchParams({ code: code + "." + challenge, state: wrongState ? "wrong" : state }),
+      stateCookie,
+    );
+  }
+  const unauthenticated = await get("/admin/overview");
+  assert.equal(unauthenticated.status, 404);
+  assert.equal((await get("/admin")).headers.get("location"), "/admin/sign-in");
+  async function denied(response, reason, message) {
+    const path = "/admin/sign-in?denied=1&reason=" + reason;
+    assert.equal(response.headers.get("location"), env.APP_ORIGIN + path);
+    assert.equal(response.status, 303);
+    assert.match(response.headers.getSetCookie().join(";"), /culina-state=;.*Max-Age=0/i);
+    assert.ok(!response.headers.getSetCookie().some((raw) => raw.startsWith("culina-session=")));
+    assert.match(await (await get(path)).text(), message);
+  }
+  await denied(await login("owner-code", true), "oauth", /GitHub sign-in did not finish/);
+  await denied(await login("outsider-code"), "membership", /no active membership/);
+  const permissions = new Client({ connectionString: env.MIGRATION_DATABASE_URL });
+  await permissions.connect();
+  try {
+    await permissions.query("REVOKE SELECT ON manager_accounts FROM " + runtime);
+    await denied(await login("owner-code"), "database", /could not check membership/);
+  } finally {
+    await permissions.query("GRANT SELECT ON manager_accounts TO " + runtime);
+    await permissions.end();
+  }
+  const accepted = await login("owner-code");
+  assert.equal(accepted.headers.get("location"), env.APP_ORIGIN + "/admin");
+  const session = cookie(accepted, "culina-session");
+  assert.ok(!session.includes("synthetic_owner_token"));
+  assert.equal((await get("/admin/overview", session + "forged")).status, 404);
+  return { ...entry, env, session, get, opConnection: env.MIGRATION_DATABASE_URL };
+}
+try {
+  await admin.connect();
+  exportStarter(app);
+  assert.equal(readFileSync(join(app, "LICENSE"), "utf8"), readFileSync("LICENSE", "utf8"));
+  const deployment = JSON.parse(readFileSync(join(app, "vercel.json"), "utf8"));
+  assert.equal(deployment.framework, "nextjs");
+  assert.equal(
+    deployment.installCommand,
+    "npm ci --include=dev --ignore-scripts --no-audit --no-fund",
+  );
+  assert.equal(
+    deployment.buildCommand,
+    "node --experimental-strip-types scripts/vercel-build.ts && npm run build",
+  );
+  if (process.env.CULINA_STARTER_ARCHIVE)
+    execFileSync("tar", ["-czf", process.env.CULINA_STARTER_ARCHIVE, "-C", app, "."]);
+  run(["ci", "--include=dev", "--ignore-scripts", "--no-audit", "--no-fund"]);
+  const manifest = JSON.parse(readFileSync(join(app, "package-lock.json"), "utf8"));
+  const localPackages = Object.entries(manifest.packages).filter(([key]) =>
+    key.startsWith("node_modules/@sabersams/culina-"),
+  );
+  assert.equal(localPackages.length, 9);
+  for (const [, pkg] of localPackages) {
+    assert.match(pkg.resolved, /^file:culina-packages\//);
+    assert.match(pkg.integrity, /^sha512-/);
+  }
+  run(["run", "typecheck"]);
+  // Build without production secrets or database access.
+  const buildEnv = {
+    ...envBase,
+    VERCEL: "1",
+    VERCEL_ENV: "production",
+    VERCEL_PROJECT_PRODUCTION_URL: "starter.example",
+  };
+  execFileSync(process.execPath, ["--experimental-strip-types", "scripts/vercel-build.ts"], {
+    cwd: app,
+    env: buildEnv,
+  });
+  run(["run", "build"], buildEnv);
+  const installations = [];
+  for (let i = 0; i < profiles.length; i++) installations.push(await setup(profiles[i], i));
+  function scan(dir) {
+    for (const entry of readdirSync(dir)) {
+      const path = join(dir, entry);
+      if (statSync(path).isDirectory()) scan(path);
+      else if (entry.endsWith(".js")) {
+        const data = readFileSync(path, "utf8");
+        for (const { env } of installations)
+          for (const secret of [env.SESSION_KEY, env.GITHUB_CLIENT_SECRET, env.DATABASE_URL])
+            assert.ok(!data.includes(secret), "Secret leaked in browser JavaScript");
+        assert.ok(!data.includes("Synthetic recipe for testing"));
+      }
+    }
+  }
+  scan(join(app, ".next/static"));
+  for (let i = 0; i < installations.length; i++) {
+    const item = installations[i],
+      profile = profiles[i],
+      other = profiles[1 - i];
+    for (const [path, expected] of [
+      ["/", profile.name],
+      ["/menu", profile.product],
+      ["/schedule", profile.market],
+      ["/admin/overview", profile.name],
+      ["/admin/recipes", profile.product],
+      ["/admin/inventory", profile.ingredient],
+      ["/admin/catalog", profile.product],
+      ["/admin/costing", "Save ingredient price"],
+      ["/admin/purchasing", "Purchasing"],
+      ["/admin/production", "Production"],
+    ]) {
+      const response = await item.get(path, path.startsWith("/admin") ? item.session : "");
+      const html = await response.text();
+      assert.equal(response.status, 200, path);
+      assert.ok(html.includes(expected), path + " missing " + expected);
+      assert.ok(
+        !html.includes(other.name) && !html.includes(other.product) && !html.includes(other.market),
+        "Cross-installation content",
+      );
+      if (path.startsWith("/admin"))
+        assert.match(response.headers.get("cache-control"), /no-store|private/);
+      else
+        assert.ok(
+          !html.includes("Synthetic recipe for testing"),
+          "Private recipe leaked in public projection",
+        );
+    }
+    assert.equal((await item.get("/admin/overview", installations[1 - i].session)).status, 404);
+    assert.equal((await item.get("/admin/recipes/photo?id=sample-recipe")).status, 404);
+    assert.equal((await item.get("/admin/not-a-module", item.session)).status, 404);
+    assert.equal(
+      (
+        await fetch(item.env.APP_ORIGIN + "/auth/logout", {
+          method: "POST",
+          headers: { origin: "https://other.invalid", cookie: item.session },
+          redirect: "manual",
+        })
+      ).status,
+      403,
+    );
+    const op = new Client({ connectionString: item.opConnection });
+    await op.connect();
+    try {
+      await op.query("UPDATE manager_accounts SET active=false WHERE github_id=$1", [
+        profile.owner,
+      ]);
+      assert.equal((await item.get("/admin/overview", item.session)).status, 404);
+    } finally {
+      await op.end();
+    }
+    const logout = await fetch(item.env.APP_ORIGIN + "/auth/logout", {
+      method: "POST",
+      headers: { origin: item.env.APP_ORIGIN, cookie: item.session },
+      redirect: "manual",
+    });
+    assert.equal(logout.status, 303);
+    assert.match(logout.headers.getSetCookie().join(";"), /Max-Age=0/i);
+    const drift = new Client({ connectionString: item.opConnection });
+    await drift.connect();
+    try {
+      await drift.query("GRANT UPDATE(role) ON manager_accounts TO " + item.runtime);
+      assert.throws(
+        () => run(["run", "db:upgrade"], item.env),
+        "Unexpected core ACL must fail migration",
+      );
+    } finally {
+      await drift.end();
+    }
+  }
+  console.log(
+    "Packed standalone starter: two isolated PostgreSQL installations, public projections, real Next routes and synthetic OAuth provider smoke passed.",
+  );
+} finally {
+  for (const child of children) if (child.exitCode === null) child.kill();
+  await Promise.all(
+    children.map((child) =>
+      child.exitCode === null ? new Promise((ok) => child.once("exit", ok)) : Promise.resolve(),
+    ),
+  );
+  for (const { name, operator, runtime } of provisioned.reverse()) {
+    await admin.query("DROP DATABASE IF EXISTS " + name + " WITH (FORCE)");
+    await admin.query("DROP ROLE IF EXISTS " + runtime);
+    await admin.query("DROP ROLE IF EXISTS " + operator);
+  }
+  await admin.end();
+  rmSync(directory, { recursive: true, force: true });
+}

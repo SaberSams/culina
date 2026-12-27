@@ -1,0 +1,45 @@
+{
+  "name": "culina",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/demo"
+  ],
+  "engines": {
+    "node": "^22.14.0 || >=24.0.0"
+  },
+  "scripts": {
+    "build": "npm run build --workspace packages/auth && npm run build --workspace packages/admin --workspace packages/core --workspace packages/db && npm run build --workspace packages/kitchen --workspace packages/catalog --workspace packages/costing && npm run build --workspace packages/ui && npm run build --workspace packages/dashboard",
+    "typecheck": "tsc -p packages/core && npm run typecheck --workspace packages/db && tsc -p packages/auth && tsc -p packages/admin --emitDeclarationOnly && tsc -p packages/kitchen && tsc -p packages/catalog --emitDeclarationOnly && tsc -p packages/costing --emitDeclarationOnly && tsc -p packages/ui --emitDeclarationOnly && tsc -p packages/dashboard --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "test:package": "npm run build && node scripts/check-package.mjs && node scripts/check-db-package.mjs && node scripts/check-admin-packages.mjs && node scripts/check-kitchen-package.mjs && node scripts/check-catalog-package.mjs && node scripts/check-costing-package.mjs && node scripts/check-dashboard-package.mjs",
+    "starter:export": "node scripts/create-starter.mjs",
+    "reference": "npm run build && node scripts/reference.mjs",
+    "test:reference": "npm run build && node scripts/reference.mjs --check",
+    "test:staged": "node scripts/reference.mjs --check --release",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test && node scripts/check-package.mjs && node scripts/check-db-package.mjs && node scripts/check-admin-packages.mjs && node scripts/check-kitchen-package.mjs && node scripts/check-catalog-package.mjs && node scripts/check-costing-package.mjs && node scripts/check-dashboard-package.mjs && node scripts/reference.mjs --check",
+    "demo:build": "npm run build && npm run build --workspace apps/demo"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "next": "16.5.3",
+    "pg": "8.23.1",
+    "prettier": "3.10.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.76.0"
+  }
+}

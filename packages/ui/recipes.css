@@ -1,0 +1,314 @@
+/* Recipe library, editable kitchen stationery and stock finder. */
+.kitchen {
+  max-width: 1550px;
+  margin: auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rc-layout {
+  display: grid;
+  grid-template-columns: 265px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.rc-layout aside {
+  position: sticky;
+  top: 14px;
+}
+.kitchen input,
+.kitchen textarea,
+.kitchen select {
+  font: inherit;
+  font-weight: 400;
+  color: #222;
+  width: 100%;
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid #c4c7cc;
+  border-radius: 5px;
+  background: white;
+}
+.kitchen textarea {
+  height: auto;
+  min-height: 38px;
+  margin: 0;
+  resize: vertical;
+  field-sizing: content;
+  display: block;
+}
+.kitchen label {
+  display: grid;
+  gap: 5px;
+  font-size: 15px;
+  font-weight: 700;
+  min-width: 0;
+}
+.kitchen fieldset {
+  min-width: 0;
+  margin: 0;
+}
+.kitchen button {
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px;
+  border-radius: 6px;
+}
+.kitchen button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.kitchen button:not(.admin-primary):hover,
+.kitchen button[aria-current="true"],
+.kitchen button[aria-pressed="true"] {
+  background: #f9ebeb;
+  color: #962127;
+}
+.rc-bar,
+.rc-heading,
+.rc-line > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rc-bar {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.rc-actions {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 10px 0;
+  background: #f4f5f7;
+  justify-content: flex-end;
+}
+.rc-actions strong {
+  margin-right: auto;
+}
+.kitchen [role="status"],
+.kitchen [role="alert"] {
+  width: 100%;
+  color: #87232a;
+  background: white;
+  padding: 8px;
+  border-left: 3px solid;
+}
+.rc-results {
+  max-height: 65vh;
+  overflow: auto;
+}
+.kitchen small {
+  display: block;
+  font-size: 13px;
+  color: #61636b;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.rc-results button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px solid #ddd;
+  overflow-wrap: anywhere;
+}
+.rc-paper {
+  background: white;
+  box-shadow: 0 3px 14px #32160812;
+  border: 1px solid #dedbd6;
+  padding: clamp(12px, 2vw, 32px);
+  font-family: Arial, sans-serif;
+  color: #181818;
+}
+.rc-heading {
+  border-bottom: 2px solid #222;
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+}
+.rc-paper .rc-heading input,
+.rc-heading strong {
+  font-size: clamp(19px, 2vw, 29px);
+  color: #a4262c;
+  font-weight: 700;
+}
+.rc-paper input,
+.rc-paper textarea {
+  background: transparent;
+  border-radius: 0;
+  border: 1px solid transparent;
+  border-bottom-color: #ddd;
+  padding: 5px;
+  line-height: 1.35;
+}
+.rc-paper :is(input, textarea):hover {
+  background: #fff9ef;
+}
+.rc-meta label {
+  grid-template-columns: 95px minmax(0, 1fr);
+  align-items: baseline;
+}
+.rc-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 24px;
+  margin: 22px 0;
+}
+.rc-columns h2 {
+  font-size: 17px;
+}
+.rc-line {
+  border-bottom: 1px solid #ddd;
+  margin-bottom: 6px;
+}
+.rc-line textarea:first-child {
+  width: 40%;
+}
+.rc-line textarea:last-child {
+  width: 60%;
+  font-weight: bold;
+}
+.rc-tools {
+  display: flex;
+  justify-content: flex-end;
+}
+.rc-tools button {
+  padding: 4px 8px;
+  font-size: 17px;
+  color: #6a4343;
+}
+.rc-paper ol {
+  list-style: decimal;
+  margin: 0;
+  padding-left: 24px;
+}
+.rc-paper li::marker {
+  font-weight: bold;
+}
+.rc-strip {
+  background: #f0f0ef;
+  padding: 12px;
+  margin-bottom: 14px;
+}
+.rc-details {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px !important;
+}
+.rc-details img {
+  object-fit: contain;
+}
+.rc-details label {
+  flex: 1 1 125px;
+}
+.rc-details label:first-child {
+  flex-grow: 3;
+}
+.rc-overlay {
+  min-height: 0;
+  background: transparent;
+}
+.kitchen dialog {
+  margin: auto;
+  padding: 22px;
+  width: min(95vw, 540px);
+  border: 0;
+  border-radius: 12px;
+  max-height: 90dvh;
+}
+.kitchen dialog::backdrop {
+  background: #18191c88;
+}
+.kitchen dialog fieldset {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+}
+.kitchen dialog .rc-results {
+  max-height: 50dvh;
+}
+@media (max-width: 1090px) {
+  .rc-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .rc-layout aside {
+    position: static;
+    padding: 12px;
+  }
+  .rc-layout aside .rc-results {
+    max-height: 145px;
+  }
+}
+@media (max-width: 740px) {
+  .rc-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rc-meta label {
+    grid-template-columns: 1fr;
+  }
+  .rc-heading {
+    flex-wrap: wrap-reverse;
+  }
+  .rc-tools button {
+    padding: 8px 12px;
+  }
+  .rc-details input[type="file"] {
+    font-size: 12px;
+  }
+}
+.kitchen form {
+  display: block;
+}
+.kitchen small {
+  letter-spacing: normal;
+  text-transform: none;
+  font-weight: 400;
+}
+.rc-paper input {
+  min-height: 36px;
+  margin: 0;
+}
+.rc-meta textarea {
+  min-height: 36px;
+}
+.rc-work {
+  min-width: 0;
+}
+
+.kitchen .rc-mobile {
+  display: none;
+}
+@media screen and (max-width: 1090px) {
+  .kitchen .rc-mobile {
+    display: block;
+    min-height: 44px;
+    color: #92202a;
+  }
+  .kitchen .rc-collapsed,
+  .kitchen .rc-wide {
+    display: none;
+  }
+  .rc-layout aside {
+    padding: 4px 12px;
+  }
+  .rc-layout aside .rc-mobile {
+    width: 100%;
+    text-align: left;
+  }
+  .rc-mobile::after {
+    content: " ▾";
+  }
+  .rc-mobile[aria-expanded="true"]::after {
+    content: " ▴";
+  }
+  .rc-scale.admin-card {
+    padding: 6px 10px;
+  }
+  .rc-layout .rc-actions {
+    position: static;
+    margin: 0;
+    padding: 6px 0;
+  }
+}

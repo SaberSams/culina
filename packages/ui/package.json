@@ -1,0 +1,126 @@
+{
+  "name": "@sabersams/culina-ui",
+  "version": "0.1.0-rc.1",
+  "description": "React dashboard layout and theme primitives",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "files": [
+    "dist",
+    "dashboard.css",
+    "reader.css",
+    "recipes.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./dashboard.css": "./dashboard.css",
+    "./controls": {
+      "types": "./dist/controls.d.ts",
+      "import": "./dist/controls.js"
+    },
+    "./inventory-client": {
+      "types": "./dist/inventory-client.d.ts",
+      "import": "./dist/inventory-client.js"
+    },
+    "./barcode-catalog": {
+      "types": "./dist/barcode-catalog.d.ts",
+      "import": "./dist/barcode-catalog.js"
+    },
+    "./start-client": {
+      "types": "./dist/start-client.d.ts",
+      "import": "./dist/start-client.js"
+    },
+    "./count-client": {
+      "types": "./dist/count-client.d.ts",
+      "import": "./dist/count-client.js"
+    },
+    "./supplier-client": {
+      "types": "./dist/supplier-client.d.ts",
+      "import": "./dist/supplier-client.js"
+    },
+    "./adjustment-form": {
+      "types": "./dist/adjustment-form.d.ts",
+      "import": "./dist/adjustment-form.js"
+    },
+    "./receive-form": {
+      "types": "./dist/receive-form.d.ts",
+      "import": "./dist/receive-form.js"
+    },
+    "./order-form": {
+      "types": "./dist/order-form.d.ts",
+      "import": "./dist/order-form.js"
+    },
+    "./order-transitions": {
+      "types": "./dist/order-transitions.d.ts",
+      "import": "./dist/order-transitions.js"
+    },
+    "./catalog": {
+      "types": "./dist/catalog.d.ts",
+      "import": "./dist/catalog.js"
+    },
+    "./editor": {
+      "types": "./dist/editor.d.ts",
+      "import": "./dist/editor.js"
+    },
+    "./lines": {
+      "types": "./dist/lines.d.ts",
+      "import": "./dist/lines.js"
+    },
+    "./forms": {
+      "types": "./dist/forms.d.ts",
+      "import": "./dist/forms.js"
+    },
+    "./reader.css": "./reader.css",
+    "./recipes.css": "./recipes.css",
+    "./workflows": {
+      "types": "./dist/workflows.d.ts",
+      "import": "./dist/workflows.js"
+    },
+    "./modules": {
+      "types": "./dist/modules.d.ts",
+      "import": "./dist/modules.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/prepare-package.mjs && tsc -p tsconfig.json"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SaberSams/culina.git",
+    "directory": "packages/ui"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted",
+    "tag": "rc"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "@sabersams/culina-core": "0.1.0-rc.1",
+    "@sabersams/culina-kitchen": "0.1.0-rc.1",
+    "@sabersams/culina-admin": "0.1.0-rc.1",
+    "@sabersams/culina-catalog": "0.1.0-rc.1",
+    "@sabersams/culina-costing": "0.1.0-rc.1",
+    "react-dom": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@sabersams/culina-admin": {
+      "optional": true
+    },
+    "@sabersams/culina-catalog": {
+      "optional": true
+    },
+    "@sabersams/culina-costing": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  }
+}

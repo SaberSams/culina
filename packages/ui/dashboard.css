@@ -1,0 +1,302 @@
+.culina-dashboard {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  min-height: 100vh;
+}
+.culina-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1.25rem;
+  background: var(--admin-sidebar, #25262a);
+  color: var(--admin-sidebar-text, white);
+}
+.culina-navigation strong {
+  font-size: 1.5rem;
+  padding: 0.7rem;
+  margin-bottom: 1rem;
+  overflow-wrap: anywhere;
+}
+.culina-navigation a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.5rem;
+  color: inherit;
+  text-decoration: none;
+  line-height: 1.35;
+}
+.culina-navigation a:hover {
+  text-decoration: underline;
+}
+.culina-navigation a:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+.culina-navigation a[aria-current] {
+  background: var(--admin-accent, #863636);
+  color: var(--admin-accent-text, white);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  font-weight: 700;
+}
+.culina-dashboard > .admin-content {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+.culina-dashboard .admin-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+.culina-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+.culina-metrics > div {
+  border: 1px solid #dddfe3;
+  background: white;
+  color: #26262b;
+  padding: 1rem;
+  border-radius: 0.75rem;
+}
+.culina-metrics dt {
+  font-size: 0.94rem;
+}
+.culina-metrics dd {
+  font-size: 1.65rem;
+  margin: 0.5rem 0 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 960px) {
+  .culina-dashboard {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .culina-navigation {
+    flex-flow: row wrap;
+    gap: 0.25rem;
+    padding: 0.75rem;
+  }
+  .culina-navigation strong {
+    flex-basis: 100%;
+    margin: 0;
+    padding: 0.25rem 0.55rem;
+  }
+  .culina-navigation a {
+    font-size: 0.875rem;
+    padding: 0.45rem 0.55rem;
+  }
+}
+
+.culina-skip {
+  position: absolute;
+  z-index: 1;
+  padding: 0.8rem;
+  background: white;
+  color: #172032;
+}
+.culina-skip:not(:focus) {
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.culina-dashboard,
+.culina-dashboard * {
+  box-sizing: border-box;
+}
+.culina-dashboard {
+  background: #f5f7fa;
+  color: #192237;
+  font-family: system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.culina-dashboard .admin-content {
+  grid-template-columns: minmax(0, 1fr);
+}
+.culina-dashboard :focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 3px white,
+    0 0 0 6px #182236;
+}
+.culina-dashboard .admin-top :is(h1, p),
+.culina-state p {
+  margin: 0;
+}
+.culina-dashboard .admin-top p {
+  margin-top: 0.4rem;
+  color: #475469;
+}
+.culina-state,
+[data-culina-form],
+.culina-table {
+  background: white;
+  color: #192237;
+  border: 1px solid #ced5df;
+  border-radius: 0.75rem;
+  margin: 0;
+  min-width: 0;
+}
+.culina-state,
+[data-culina-form] {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+  justify-items: start;
+}
+.culina-state {
+  border-inline-start: 0.3rem solid var(--admin-accent, #863636);
+}
+.culina-state[data-state="error"] {
+  border-inline-start-color: #ab2234;
+  color: #90152a;
+}
+[data-culina-form] legend,
+.culina-table caption {
+  font-weight: 700;
+}
+[data-culina-form] label {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 100%;
+}
+[data-culina-form] :is(input:not([type="checkbox"], [type="radio"]), select, textarea),
+[data-culina-form] button,
+.culina-state button {
+  font: inherit;
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #647187;
+  border-radius: 0.45rem;
+  padding: 0.55rem 0.8rem;
+  background: white;
+  color: #192237;
+}
+[data-culina-form] button,
+.culina-state button {
+  background: var(--admin-accent, #863636);
+  color: var(--admin-accent-text, white);
+  font-weight: 600;
+}
+.culina-table {
+  overflow: auto;
+}
+.culina-table table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.culina-table :is(th, td, caption) {
+  padding: 0.85rem 1rem;
+  text-align: start;
+}
+.culina-table th {
+  background: #edf1f6;
+}
+.culina-table td {
+  border-top: 1px solid #dfe4ec;
+  font-variant-numeric: tabular-nums;
+}
+
+.culina-module,
+.culina-workflow,
+.culina-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+}
+.culina-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.culina-module :is(.admin-card, details, .culina-action) {
+  min-width: 0;
+  padding: 1rem;
+  margin: 0;
+  background: white;
+  border: 1px solid #ced5df;
+  border-radius: 0.75rem;
+}
+.culina-module summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.65rem 0;
+}
+.culina-module :is(button, .culina-tabs a) {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.65rem 1rem;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 600;
+  color: #26364a;
+  background: white;
+  border: 1px solid #a4afbf;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+.culina-module
+  :is(button[type="submit"], .admin-primary, .culina-action button, .culina-tabs [aria-current]) {
+  color: var(--admin-accent-text, white);
+  background: var(--admin-accent, #863636);
+}
+.culina-module button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+.culina-module :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.5rem;
+  border: 1px solid #647187;
+  border-radius: 0.4rem;
+  color: inherit;
+  background: white;
+  font: inherit;
+}
+.culina-module :is(.inventory-form, .admin-form-grid, .culina-action) {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.culina-module :is(.inventory-form, .admin-form-grid, .culina-action) > label {
+  display: grid;
+  min-width: 0;
+  gap: 0.4rem;
+}
+.culina-module .admin-table {
+  overflow: auto;
+}
+.culina-module .admin-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.culina-module .admin-table :is(th, td) {
+  text-align: start;
+  padding: 0.75rem;
+  border-bottom: 1px solid #dfe4ec;
+}
+
+.culina-navigation .culina-logo {
+  display: inline-block;
+  vertical-align: middle;
+  object-fit: contain;
+  margin-inline-end: 0.55rem;
+  border-radius: 0.25rem;
+}

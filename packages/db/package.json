@@ -1,0 +1,40 @@
+{
+  "name": "@sabersams/culina-db",
+  "version": "0.1.0-rc.1",
+  "description": "PostgreSQL setup and transaction helpers for isolated Culina installations",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./migrations": {
+      "types": "./dist/migrations.d.ts",
+      "import": "./dist/migrations.js"
+    },
+    "./installation": {
+      "types": "./dist/installation.d.ts",
+      "import": "./dist/installation.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/prepare-package.mjs && node generate-sql.mjs && tsc -p tsconfig.json",
+    "typecheck": "node generate-sql.mjs && tsc -p tsconfig.json --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SaberSams/culina.git",
+    "directory": "packages/db"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted",
+    "tag": "rc"
+  }
+}

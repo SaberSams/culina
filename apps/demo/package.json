@@ -1,0 +1,38 @@
+{
+  "name": "culina-demo",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": "^22.14.0 || >=24.0.0"
+  },
+  "scripts": {
+    "build": "next build --webpack",
+    "dev": "next dev --webpack",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@sabersams/culina-costing": "0.1.0-rc.1",
+    "@sabersams/culina-catalog": "0.1.0-rc.1",
+    "@sabersams/culina-ui": "0.1.0-rc.1",
+    "@sabersams/culina-kitchen": "0.1.0-rc.1",
+    "@sabersams/culina-db": "0.1.0-rc.1",
+    "@sabersams/culina-dashboard": "0.1.0-rc.1",
+    "@sabersams/culina-auth": "0.1.0-rc.1",
+    "@sabersams/culina-core": "0.1.0-rc.1",
+    "@sabersams/culina-admin": "0.1.0-rc.1",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "pg": "8.23.1",
+    "server-only": "0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,66 @@
+# Food-business starter
+
+An optional standalone Next.js App Router host for the shared Culina dashboard. The public menu and schedule contain only approved projections, and the administration uses Culina's existing routes and guards. Business settings and PostgreSQL credentials belong to this host, not to Culina.
+
+## From Culina checkout to independent project
+
+The ninth dashboard package is private and **not yet released**. From Culina, run `npm ci --ignore-scripts`, `npm run build`, then `npm run starter:export -- ../my-food-business`. The destination must be a new directory outside the workspace. The exporter packs all nine packages with exact versioned filenames, copies only the starter sources, and copies the independent checked-in lockfile, refreshing local archive entries if needed. In that new directory run `npm ci --ignore-scripts` (commit package.json, package-lock.json and the nine archives to your **private** new repository). Do not commit the parent monorepo or symlink its node_modules. The export includes the Apache 2.0 license for Culina and the starter. Keep credentials and business data out of version control. Node 22.14+ (22 LTS or 24+) is required.
+
+## Database and authentication
+
+1. Create a dedicated empty PostgreSQL database per installation, with separate schema-owner/migration and runtime login roles. Local loopback PostgreSQL is supported. For remote databases, specify `sslmode=verify-full` and use certificate validation. Set `DATABASE_URL` to runtime, `MIGRATION_DATABASE_URL` to operator role; verify both connect to the same installation (the host may differ for pooled vs direct connections). Never use the operator credential in the production web app.
+2. Copy .env.example to .env.local and fill every required value. Customize business name, description, accent, time zone, stock location and recipe category. Generate an independent 32-byte hex SESSION_KEY for each installation. Register a GitHub OAuth App for the exact canonical origin with callback `APP_ORIGIN/auth/callback` (create separate OAuth Apps for local and production); set client ID/secret, and set OWNER_GITHUB_ID to your **numeric** GitHub user ID (not login or email). No demo auth bypass is available. Trusted operator provisions the first owner, never the callback.
+3. Run `npm run db:init` locally with both connection strings and owner ID. This explicitly initializes and provisions the core, and installs optional catalog/costing/production modules. The migration script installs the restricted runtime role grants as part of explicit setup (see below).
+4. Run `npm run check:startup`. The runtime read-only check validates module histories and primary location. The server also checks on first use after cold start, never migrates. Run `npm run dev` and open the local origin; visit /admin and sign in with the authorized owner.
+5. Optional: on a new **disposable** installation only, set `ALLOW_SYNTHETIC_SEED=yes` in the operator's local environment and run `npm run db:sample`. It creates sample ingredient, stock, recipe, cost and published product/market through the catalog API; set SAMPLE_* variables to customize. This is not an idempotent production import. If it fails partway, discard/recreate the disposable database. Do not seed a real customer database.
+
+To cost a first recipe without sample data, add its ingredients in Inventory. In Costing,
+record each purchase with its date, quantity, unit, total paid in USD and source. Link the
+ingredients in Recipes, then calculate the recipe cost as of a date covering the purchases.
+
+For a disposable local PostgreSQL instance, connect as the local database administrator (for example `psql -U postgres -d postgres`) and run the following once. The interactive password prompts prevent credentials from being stored in this guide or SQL history.
+
+```sql
+CREATE ROLE food_migrator LOGIN;
+\password food_migrator
+CREATE ROLE food_runtime LOGIN;
+\password food_runtime
+CREATE DATABASE food_starter OWNER food_migrator;
+REVOKE CONNECT ON DATABASE food_starter FROM PUBLIC;
+GRANT CONNECT ON DATABASE food_starter TO food_runtime;
+```
+
+In .env.local set `DATABASE_URL=postgresql://food_runtime:<encoded-password>@127.0.0.1:5432/food_starter` and `MIGRATION_DATABASE_URL=postgresql://food_migrator:<encoded-password>@127.0.0.1:5432/food_starter`; replace placeholders and URL-encode special characters. Use your own local port. To find the numeric GitHub ID, open `https://api.github.com/users/YOUR_GITHUB_LOGIN` and use the verified account's numeric `id`. Use separate OAuth App registrations and randomly generated session keys for each site. On hosted PostgreSQL, provision equivalent independent roles through the provider and verify server certificates; role ownership policies vary.
+
+The starter's explicit migration command uses the database package's opt-in fresh-installation runtime role policy. The runtime role must already exist as a restricted login role, must not own the database or be a member of any other role, and must not have CREATE privileges. Use a simple PostgreSQL role identifier (letters, digits, underscore or hyphen). The policy grants SELECT on core relations and ledgers, only the operational write privileges required by the core API, and minimal column UPDATE on `manager_accounts.created_at` and `culina_stock_location.singleton` for PostgreSQL row locks. It does not grant permission to change membership identity/status/role, primary location, ledgers, or delete audit records. The application does not write the two lock columns. The database still trusts its runtime credentials; keep them server-only, dedicated and limited, and review role membership and inherited grants. The migration runner applies the expected policy to both installed and replayed core schema ACLs so an upgrade can verify drift without suppressing ACL checks. It separately grants only the optional module operations required by the starter. On an incompatible existing installation stop and consult the database guide; this starter is for fresh dedicated installations, not legacy adoption.
+
+## Vercel deployment from a private export
+
+Use the root of the **exported project** as the Vercel project root. The source directory in the monorepo lacks the nine packed archives. The export contains the application, lockfile, archives and [Vercel configuration](vercel.json). Import the private export as Next.js with no command or output overrides. No package token is needed. The build validates deployment settings without opening a database connection.
+
+1. Complete database and owner setup above. Keep the migration login, owner ID and seed settings off Vercel. Use only the restricted runtime role.
+2. Enable [Vercel system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables). The starter accepts Production only and rejects preview and custom environments. Keep production credentials scoped to **Production** even with these checks. Use a separate project and disposable database to rehearse a deployment.
+3. For the canonical origin, set `APP_ORIGIN` to a stable HTTPS origin or omit it to use `https://` plus `VERCEL_PROJECT_PRODUCTION_URL`. Register that exact origin plus `/auth/callback` with GitHub. Recheck the callback if you add or change domains. Deployment aliases and request headers never select the callback.
+4. Set `DATABASE_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and an independent `SESSION_KEY` in Production. Match business and stock settings to initialization. Redeploy and visit `/admin` on the canonical domain.
+5. If GitHub sign-in fails, retry from the canonical site and check the app registration, secret and session key. If membership is missing, verify the signed-in account and active numeric ID in this installation. For a database error, check the restricted login and run `npm run check:startup` in the trusted operator environment. Never grant ownership from the callback or rerun setup to authorize an unknown visitor.
+
+For rollback, return to a compatible verified deployment and its matching environment. Removing a deployment leaves the external database and OAuth application intact. Revoke access and remove only resources confirmed to belong to a discarded test installation.
+
+## Deploy
+
+Run `npm run typecheck`, `npm run build`, and `npm start` with application runtime variables (no operator DB URL, owner ID or seed flag). Use Next.js Node runtime, not static export or edge runtime. Import the independent private repository into Vercel or another Node host, set runtime variables per deployment, run controlled migrations separately before switching traffic, and test sign-in, menu, schedule and dashboard. Never expose secrets via NEXT_PUBLIC_. Use canonical HTTPS host, host-only Secure/HttpOnly/SameSite cookies, trusted forwarding headers, rate limits, and separate origins/databases/secrets for previews. Do not share deployment or cache across installations.
+
+The OAuth code exchange uses state and S256 PKCE bound to an encrypted, expiring cookie and authenticates directly with GitHub. It requests expiring provider tokens and never stores refresh tokens; sign in again after expiry. See [GitHub OAuth web flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps). The encrypted session contains the provider access token, expires after eight hours, and each request verifies the token via GitHub's user API and looks up active membership on the installation's database. Revocation and role changes take effect on subsequent requests; sign-out clears the browser cookie, not the GitHub authorization grant. Revoke the app in GitHub when needed and rotate SESSION_KEY to invalidate all sessions. No provider token is sent to browser JavaScript. Configure origin/forwarding, ingress rate limiting and log redaction; never log raw headers or callback query strings. Production operator acceptance must test real GitHub OAuth, TLS, cookie policy and database grants.
+
+## Private registry and coordinated upgrades
+
+After a coordinated release actually makes **all nine** packages available, configure a local untracked .npmrc:
+
+```
+@sabersams:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+Use a least-privilege package-read token through an environment variable/CI secret (GitHub Packages generally requires classic PAT read:packages and access to the private package). For CI use the authorized repository token if package access is explicitly granted. Never commit the token, .npmrc containing credentials or logs. Verify registry integrity and version for every package, replace all nine file references with the same approved exact version (no ranges), regenerate the lockfile with `npm install --package-lock-only --ignore-scripts`, then `npm ci --ignore-scripts`. The source manifest and lockfile record exact versioned development archive pins; they are **not proof of registry availability**. The exported lock pins the packed archive content and public dependencies. Commit the regenerated lock with every coordinated update. Release publication is not part of the starter.
+
+Rehearse upgrades against disposable copies, preserve a verified backup, test the new lock/build, run `npm run db:upgrade` once with the migration role and validate runtime grants/checks, then deploy. For rollback redeploy previous manifest, lock and compatible archives together. Do not downgrade or delete committed migrations; follow a reviewed forward fix or verified restore for incompatible schema changes. Public pages must continue using only the approved projection; no direct public recipe or inventory queries.

@@ -1,0 +1,40 @@
+# Verification
+
+Culina checks run from its own workspace with synthetic data. Use Node.js 22.14+ (22.x) or 24 and newer.
+
+| Command                   | Coverage                                                                    |
+| ------------------------- | --------------------------------------------------------------------------- |
+| `npm ci --ignore-scripts` | Reproducible dependency install                                             |
+| `npm run lint`            | ESLint                                                                      |
+| `npm run format:check`    | Prettier for maintained files                                               |
+| `npm run typecheck`       | Strict TypeScript workspaces                                                |
+| `npm test`                | Builds all packages and runs Node tests, including PGlite integration tests |
+| `npm run test:package`    | Builds and checks isolated tarball consumers                                |
+| `npm run check`           | Combined local gate                                                         |
+
+Package checks validate exports, declarations, artifact file lists, installation outside the workspace and targeted execution/rendering. Review tests in [tests](../tests) and scripts in [scripts](../scripts).
+
+The [CI workflow](../.github/workflows/ci.yml) also runs `scripts/check-postgres.mjs` against disposable PostgreSQL 17 with independent connections. Reproduce using a dedicated empty local service with database `culina_ci`, user `postgres`, password `disposable-ci`, and its mapped port in `CULINA_CI_PORT`. Never target a live database. With the disposable service running, use:
+
+```sh
+CULINA_CI_PORT=5432 node scripts/check-postgres.mjs
+```
+
+Replace 5432 with the actual mapped local port.
+
+## Focused verification
+
+After `npm run build`, run individual suites with Node’s test runner, for example:
+
+```sh
+node --test tests/database.test.mjs tests/transaction.test.mjs
+node --test tests/kitchen.test.mjs tests/costing.test.mjs
+```
+
+Core unit and parity tests cover exact decimal conversions. Admin and catalog tests cover permission policy and public projections. Database and kitchen tests use disposable PGlite databases for migration, transaction, authorization, receipt, count and recipe regressions. Release tests verify channel and candidate gates; packed package checks validate the eight release packages and the private dashboard scaffold outside the workspace. The dashboard check compiles a consumer contract, verifies scoped rendering and denied actions, checks the two synthetic shell profiles and seven HTTP routes, bundles the presentation and stylesheet exports, and blocks server resolution in a browser bundle. It also runs both reference installations using the packed shared shell, covering all seven modules, disabled direct routes/commands, invalid and replayed movements/receipts, public catalog approval and revision changes, incomplete costing, and persisted refresh. The browser checks additionally scale a recipe preview and verify print styles hide shell navigation and generate a single configured 5 × 3 or 4 × 6 inch PDF for each short seeded recipe. It validates configuration defaults and rejection cases, role and feature restrictions, distinct route namespaces, numeric locale formatting, preferred unit selections, loaded logo assets and contrast for the full truck and reduced bakery profiles. With `CULINA_CHROME`, it checks 390/820/1280 CSS pixel layouts, active paths, no horizontal overflow, navigation contrast, tap targets and keyboard/skip-link focus. The independent PostgreSQL race test adds coverage that a single PGlite connection cannot supply.
+
+There is no configured percentage coverage threshold or project-wide end-to-end web application suite. Do not interpret a passing local check as evidence of PostgreSQL concurrency, live deployment, registry publication or application security.
+
+For documentation changes, verify local links, public import paths against manifest exports, example output, and command names against package scripts. A successful build does not guarantee correctness of an integrating application's session or driver wiring.
+
+The [standalone reference environment](../reference/README.md) installs all eight local archives and exercises two fictional installations. Run `npm run test:reference` and set `CULINA_CHROME` to enable the real browser layout checks.
