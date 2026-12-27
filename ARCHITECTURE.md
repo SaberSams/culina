@@ -1,8 +1,8 @@
 # Architecture
 
-See the [framework decision](docs/decisions/005-framework.md) and [migration plan](docs/framework-migration.md). The following describes the library layer. The Next.js host lives in [starter](starter), with an independent [demo](apps/demo).
+See the [framework decision](docs/decisions/005-framework.md) and [migration plan](docs/framework-migration.md). The persistent Next.js host lives in [starter](starter). The [demo](apps/demo) has its own build and synthetic sandbox.
 
-Culina is an npm workspace with eight currently released ESM packages and a ninth, private dashboard scaffold. The released packages form a coordinated version set. It does not provide an application server, OAuth service, centralized tenancy layer or deployment platform.
+The repository contains nine private ESM workspaces. The application composes these through their exports and supplies GitHub OAuth, routing, database connections and business settings. The legacy distribution pipeline stages eight packages and excludes the dashboard. An independent starter export includes all nine. Each deployed application owns its infrastructure and data.
 
 The [dashboard integration proposal](docs/decisions/003-dashboard-contract.md) maps existing components to modules and defines host responsibilities. The [shared dashboard package decision](docs/decisions/004-dashboard-package.md) builds on that contract without changing the current release set.
 
@@ -18,11 +18,11 @@ The [dashboard integration proposal](docs/decisions/003-dashboard-contract.md) m
 | kitchen | core                       | Transactional food-business operations            |
 | costing | core, catalog, kitchen     | Estimates, price history, planning and production |
 | ui      | core, kitchen              | React presentation and callbacks                  |
-| dashboard (private scaffold) | ui, admin, catalog, costing | Shared presentation and server composition facade |
+| dashboard | ui, admin, catalog, costing | Shared presentation and server composition facade |
 
 The optional [UI modules entry](packages/ui/README.md#dashboard-modules) composes admin, catalog and costing on the server. It requires those additional peers and React DOM. Its client controls receive authorized view data and a server action. The ordinary UI root remains independent of the optional server peers.
 
-Costing and UI also declare React 19 as a peer. Dependencies are declared in each package manifest. Public entry points are listed in the package READMEs and package.json export maps.
+Costing, UI and dashboard also declare React 19 as a peer. Dependencies are declared in each package manifest. Public entry points are listed in the package READMEs and package.json export maps.
 
 ## Runtime boundaries
 
