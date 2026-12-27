@@ -1,18 +1,23 @@
 # Culina
 
-Culina is a standalone TypeScript toolkit for building food-business management software. It provides reusable inventory, purchasing, recipe, costing, publication, authorization, database and React UI modules.
+Culina is a self-hostable Next.js application for managing inventory, purchasing, recipes, costing, production, public menus and market schedules. One repository supplies the application and its internal TypeScript workspaces. Each installation uses its own PostgreSQL database, GitHub OAuth app, origin and business settings.
 
-Culina is a library, not a hosted service or a complete application. Integrators supply authentication, database connections, application routes, business settings and deployment infrastructure. No particular application is required to build or test Culina.
+## Run the platform
+
+From the repository root, install public dependencies and compile the persistent application.
+
+```sh
+npm ci --ignore-scripts
+npm run platform:build
+```
+
+Follow the [platform guide](docs/platform.md) for local startup, operator-assisted database setup, verified ownership and Vercel deployment. Use `starter` as the Vercel root with external repository sources enabled. The standard build needs no GitHub Packages token or tarball export. Keep operator credentials outside the web environment.
+
+[Browser onboarding](https://github.com/SaberSams/culina/milestone/4), editable business settings and coordinated upgrades are [tracked separately](https://github.com/SaberSams/culina/issues/1).
 
 ## Try the dashboard
 
-[Deploy the interactive demo on Vercel](apps/demo/README.md) from this repository. The public sandbox uses fictional data in memory. An optional connected build adds the authenticated starter dashboard with a dedicated PostgreSQL installation.
-
-### Persistent Vercel starter (private preview)
-
-For a real sign-in flow, use the [standalone starter](starter/README.md#vercel-deployment-from-a-private-export). After the starter smoke tests pass, Culina CI saves a private `culina-starter-<commit>` artifact for 14 days. Extract the artifact and its `culina-starter.tgz` into a new private repository. Import the extracted root into Vercel. All nine packages are included.
-
-This is an operator-assisted installation. Database provisioning, GitHub registration, owner verification and secret configuration still require an operator. [Issue #65](https://github.com/SaberSams/culina/issues/65) tracks the browser-only installer and fresh-account verification. The public demo remains separate.
+[Deploy the separate interactive demo](apps/demo/README.md) for fictional data in memory. Reserve its optional connected build for dedicated synthetic installations.
 
 ## Requirements
 
@@ -36,13 +41,13 @@ All names use the `@sabersams/culina-` prefix. Import only documented package en
 | [costing](packages/costing/README.md) | Ingredient costs, planning and production                    |
 | [ui](packages/ui/README.md)           | React dashboard and workflow components                      |
 
-The [dashboard workspace](packages/dashboard/README.md) is an unreleased, private ninth package for shared administration composition. It is not part of the current eight-package release set; see the [architecture decision](docs/decisions/004-dashboard-package.md).
+The [dashboard workspace](packages/dashboard/README.md) composes shared administration and server adapters. All nine workspaces build from the same source revision.
 
-## Install
+## Internal APIs
 
-Packages are distributed through restricted GitHub Packages, not the public npm registry. Configure registry access and select a reviewed, available package set as described in the [release guide](docs/releases.md). Keep internal peer packages on the same exact release. The workspace manifests carry a development placeholder version; staged archives carry the actual release version.
+The [API reference](docs/api.md) describes these contracts. The [legacy package guide](docs/releases.md) covers historical archive consumers. Those registry instructions do not apply to the platform.
 
-For a minimal measurement example, after installing the core package:
+After the shared build, this measurement example runs from the root.
 
 ```js
 import { toBaseQuantity } from "@sabersams/culina-core/units";
@@ -51,8 +56,6 @@ console.log(toBaseQuantity("5", "lb")); // "2267.96185" grams
 ```
 
 For persistent workflows, follow the [database setup](packages/db/README.md) and [kitchen integration](packages/kitchen/README.md) guides before exposing any application operations.
-
-The 0.2.0 release was prepared from the 0.1.0 baseline; the [main publication workflow](https://github.com/SaberSams/culina/actions/runs/51392816930) completed successfully. Verify exact versions with authorized registry access before adopting them. See [release and upgrade notes](docs/release-0.2.0.md) before upgrading.
 
 ## Develop and verify
 
@@ -93,7 +96,7 @@ Run the [standalone reference dashboard](reference/README.md) to exercise the pa
 
 ## Optional standalone food-business starter
 
-Build the workspace and run `npm run starter:export -- ../my-food-business` to create a separate Next.js project with versioned local package archives and its own generated lockfile. See the [starter guide](starter/README.md) for isolated database initialization, GitHub OAuth, deployment and coordinated upgrades. The private ninth package is not yet published; the exporter does not publish or deploy anything.
+Build the workspace and run `npm run starter:export -- ../my-food-business` to create a separate Next.js project with versioned local package archives and its own generated lockfile. See the [starter guide](starter/README.md) for isolated database initialization, GitHub OAuth, deployment and coordinated upgrades. Exported applications maintain their own update process.
 
 ## License
 

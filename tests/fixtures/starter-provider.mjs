@@ -31,7 +31,7 @@ globalThis.fetch = async (resource, init) => {
   if (url === "https://api.github.com/user") {
     const value = new Headers(init?.headers).get("authorization");
     if (value === "Bearer synthetic_owner_token")
-      return Response.json({ id: Number(process.env.OWNER_GITHUB_ID) });
+      return Response.json({ id: Number(process.env.CULINA_TEST_OWNER) });
     if (value === "Bearer synthetic_outsider_token") return Response.json({ id: 999999 });
     return Response.json({}, { status: 401 });
   }

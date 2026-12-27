@@ -122,6 +122,7 @@ async function setup(profile, index) {
   // Migration and owner credentials must not be present in runtime.
   const runtimeEnv = { ...env };
   delete runtimeEnv.MIGRATION_DATABASE_URL;
+  delete runtimeEnv.OWNER_GITHUB_ID;
   execFileSync(
     process.execPath,
     [
@@ -133,7 +134,7 @@ async function setup(profile, index) {
     ],
     { cwd: app, env: runtimeEnv, stdio: "inherit", timeout: 30000 },
   );
-  // OWNER_GITHUB_ID is used only by provider simulator in CI (not by application runtime).
+  // Only the test provider sees this fixture identity.
   const child = spawn(
     process.execPath,
     [
@@ -146,7 +147,7 @@ async function setup(profile, index) {
       "--port",
       new URL(env.APP_ORIGIN).port,
     ],
-    { cwd: app, env: runtimeEnv, stdio: "inherit" },
+    { cwd: app, env: { ...runtimeEnv, CULINA_TEST_OWNER: profile.owner }, stdio: "inherit" },
   );
   children.push(child);
   const get = (path, session = "") =>

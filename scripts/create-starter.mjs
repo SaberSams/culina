@@ -63,7 +63,6 @@ export function exportStarter(destination) {
       "scripts",
       "tsconfig.json",
       "next.config.mjs",
-      "vercel.json",
       ".env.example",
       ".gitignore",
       "README.md",
@@ -80,6 +79,7 @@ export function exportStarter(destination) {
           );
         },
       });
+    cpSync(join(root, "scripts/standalone/vercel.json"), join(target, "vercel.json"));
     const archives = join(target, "culina-packages");
     mkdirSync(archives);
     const lock = read(join(target, "package-lock.json"));

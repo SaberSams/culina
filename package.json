@@ -24,6 +24,9 @@
     "test:reference": "npm run build && node scripts/reference.mjs --check",
     "test:staged": "node scripts/reference.mjs --check --release",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test && node scripts/check-package.mjs && node scripts/check-db-package.mjs && node scripts/check-admin-packages.mjs && node scripts/check-kitchen-package.mjs && node scripts/check-catalog-package.mjs && node scripts/check-costing-package.mjs && node scripts/check-dashboard-package.mjs && node scripts/reference.mjs --check",
+    "platform:build": "npm run build && npm --prefix starter run build",
+    "platform:dev": "npm run build && npm --prefix starter run dev",
+    "platform:start": "npm --prefix starter run start",
     "demo:build": "npm run build && npm run build --workspace apps/demo"
   },
   "devDependencies": {
