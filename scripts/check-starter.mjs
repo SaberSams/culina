@@ -4,6 +4,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "pg";
@@ -22,8 +23,15 @@ const admin = new Client({
   password: "disposable-ci",
   statement_timeout: 15000,
 });
-const directory = mkdtempSync(join(tmpdir(), "culina-starter-"));
-const app = join(directory, "app");
+const direct = process.argv[2] === "--platform";
+assert.ok(process.argv.length === 2 || (direct && process.argv.length === 3));
+const directory = direct ? null : mkdtempSync(join(tmpdir(), "culina-starter-"));
+const app = direct ? resolve("starter") : join(directory, "app");
+if (direct) {
+  // Next and the operator CLI read local files even after the environment is sanitized.
+  const overrides = readdirSync(app).filter((f) => /^\.env($|\.)/.test(f) && f !== ".env.example");
+  assert.equal(overrides.length, 0, "Run platform smoke in a clean checkout without env files");
+}
 const nonce = randomBytes(6).toString("hex");
 const profiles = [
   {
@@ -139,7 +147,7 @@ async function setup(profile, index) {
     [
       "--import",
       resolve("tests/fixtures/starter-provider.mjs"),
-      join(app, "node_modules/next/dist/bin/next"),
+      createRequire(join(app, "package.json")).resolve("next/dist/bin/next"),
       "start",
       "--hostname",
       "127.0.0.1",
@@ -211,8 +219,7 @@ async function setup(profile, index) {
   assert.equal((await get("/admin/overview", session + "forged")).status, 404);
   return { ...entry, env, session, get, opConnection: env.MIGRATION_DATABASE_URL };
 }
-try {
-  await admin.connect();
+function installExport() {
   exportStarter(app);
   assert.equal(readFileSync(join(app, "LICENSE"), "utf8"), readFileSync("LICENSE", "utf8"));
   const deployment = JSON.parse(readFileSync(join(app, "vercel.json"), "utf8"));
@@ -237,6 +244,11 @@ try {
     assert.match(pkg.resolved, /^file:culina-packages\//);
     assert.match(pkg.integrity, /^sha512-/);
   }
+}
+
+try {
+  await admin.connect();
+  if (!direct) installExport();
   run(["run", "typecheck"]);
   // Build without production secrets or database access.
   const buildEnv = {
@@ -341,7 +353,8 @@ try {
     }
   }
   console.log(
-    "Packed standalone starter: two isolated PostgreSQL installations, public projections, real Next routes and synthetic OAuth provider smoke passed.",
+    direct ? "Source platform" : "Packed standalone starter",
+    "passed with two isolated PostgreSQL installations, public pages and synthetic OAuth.",
   );
 } finally {
   for (const child of children) if (child.exitCode === null) child.kill();
@@ -356,5 +369,5 @@ try {
     await admin.query("DROP ROLE IF EXISTS " + operator);
   }
   await admin.end();
-  rmSync(directory, { recursive: true, force: true });
+  if (directory) rmSync(directory, { recursive: true, force: true });
 }
