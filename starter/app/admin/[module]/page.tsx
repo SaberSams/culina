@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { dashboard } from "../../../lib/host.ts";
+import { frameworkVersion } from "../../../lib/version.ts";
 import { dispatch } from "../actions.ts";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,6 +17,7 @@ export default async function Page({
     <>
       {page}
       <div className="admin-exit">
+        <small>{`Culina ${frameworkVersion}`}</small>
         <a href="/">Storefront</a>
         <form method="post" action="/auth/logout">
           <button type="submit">Sign out</button>

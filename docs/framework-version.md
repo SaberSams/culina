@@ -1,0 +1,7 @@
+# Framework version
+
+Run `npm run framework:version --silent` from the checkout or `node --experimental-strip-types scripts/version.ts` from the application directory, including an independent export. Signed-in users see the same value beside the sign-out control on authorized dashboard pages. The public storefront has no version banner. No database, provider secrets or Git metadata are needed.
+
+The [version module](../starter/lib/version.ts) travels with the application. Its initial development marker is `0.0.0-dev.0`. This marks unversioned development and makes no release claim. For a reviewed release proposal, change the single declaration, update release notes and record the full Git revision with verification results. Use `major.minor.patch` or a numbered `-dev.N`, `-preview.N` or `-rc.N` suffix. Distinct development commits can share the same marker. Match the deployment to the exact reviewed revision, including the entire SHA-256 ID, when diagnosing or promoting builds.
+
+An independent export retains the version at export time. The app's private npm manifest, workspace compatibility pins and historical package release candidate remain independent. None authorizes publication, selects an installation, changes a channel or establishes database compatibility. Verify migration and configuration histories separately before routing traffic. For rollback use the version embedded in the previous compatible build and confirm its exact deployment ID.

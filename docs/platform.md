@@ -1,0 +1,40 @@
+# Run the Culina platform from source
+
+Use a checkout containing the platform changes, Node 22.14+ on the 22 line or Node 24+, npm and a Git client compatible with this SHA-256 repository. The Next.js project directory is `starter`. Keep the whole checkout. The separate [demo](../apps/demo/README.md) is the quickest way to try synthetic workflows without an account or database.
+
+## Build
+
+From the repository root, with no business or operator credentials set, run:
+
+```sh
+npm ci --ignore-scripts
+npm run platform:build
+```
+
+This builds shared code before the Next.js Webpack build. The platform consumes the root lock and internal workspaces. There is no export, private npm token, application fork or migration step. A build alone does not establish database readiness.
+
+## Configure an installation
+
+1. Use a separate empty PostgreSQL database with an operator login and a different restricted runtime login. See the [database setup and role example](../starter/README.md#database-and-authentication). For remote connections require certificate verification with `sslmode=verify-full`. Confirm both logins target the intended database and branch. A matching database name alone is insufficient.
+2. Copy [the example](../starter/.env.example) to `starter/.env.local` for local development only. Use `APP_ORIGIN=http://localhost:3000` locally. Set your own identity, description, color, time zone, category and stock settings. Example branding is fictional. Keep the primary stock ID aligned with the installation. Settings still come from environment variables in this phase.
+3. Register an independent GitHub OAuth app for each origin. For local use register `http://localhost:3000/auth/callback`. Set the client ID, client secret, independent 32-byte random hex session key and restricted `DATABASE_URL`. Keep the file untracked. Never put operator settings, access tokens or database credentials in client variables.
+4. In a separate, trusted operator shell, supply `MIGRATION_DATABASE_URL` and the verified owner's numeric `OWNER_GITHUB_ID` for the initial command only. Run `npm --prefix starter run db:init` at the repository root. The command reads the runtime configuration from the app directory. The first visitor receives no privileges. Retry only with the same verified installation, owner and stock location. Investigate conflicts instead of overwriting membership. Close the operator shell.
+5. In the application shell run `npm --prefix starter run check:startup` and `npm run platform:start`. For local editing use `npm run platform:dev` instead of the production start command. Rebuild after shared code changes. Visit `/admin`, sign in, review inventory and recipes and check that only approved content appears at `/menu` and `/schedule`.
+
+The Next.js configuration rejects nonempty migration URL, owner ID and seed controls. Existing local installations must move these out of automatically loaded environment files and restart. Explicitly set business name and description if relying on the earlier sample defaults. This build uses neutral fallback text. Do not run sample seeding for a business.
+
+## Vercel
+
+Import the same reviewed repository for each independently managed installation. Choose Next.js, Root Directory **starter** and enable **Include source files outside of the Root Directory**. Use the checked-in [commands](../starter/vercel.json), default output and Node 24. Keep system variables enabled. The install command changes to the repository root. The build validates production metadata before building from that root. The exported standalone app retains its own configuration.
+
+Use a dedicated project, domain, database, OAuth client, session key and owner set for each installation. Scope runtime values to Production. Set `APP_ORIGIN` to the canonical HTTPS origin without a trailing slash or use the Vercel production domain. Register that origin plus `/auth/callback`. Do not use deployment aliases for OAuth. The persistent build rejects previews and custom environments. Disable those builds for this project or use the sandbox in a separate project with no business credentials.
+
+Keep operator and seed settings off Vercel, including unused integration credentials. Use the restricted role only. With Neon, verify the selected branch, role, TLS and connection options. Prefer a direct session for the external operator. A direct URL is not by itself a separate role. Test the chosen runtime connection with transaction, search path and concurrency checks. No deployment-time DDL runs.
+
+## Update and recovery
+
+Pin the prior deployment and environment. Back up and rehearse on a disposable copy. Hold domain assignment and protect staged deployments. For a compatible fresh-lineage upgrade run `npm --prefix starter run db:upgrade` with the operator URL in a separate shell. Keep adopted databases on their [original migration path](database.md). Run the runtime readiness check again and verify sign-in, sign-out, denied access, public projections and saved business data before allowing traffic.
+
+An exact migration history mismatch blocks startup. If the previous binary cannot read the upgraded schema, drain older processes and pause writes before the change. Restore matching code and data to an isolated target or apply a reviewed forward repair. Reconcile intervening writes before switching traffic. A domain rollback does not roll back PostgreSQL. No schema change is required to adopt this source build.
+
+Browser onboarding, dashboard-managed settings and automatic promotion are [planned work](https://github.com/SaberSams/culina/issues/1). Confirm provider Git import, actual permissions, TLS, callbacks and health with disposable resources before any live rollout.

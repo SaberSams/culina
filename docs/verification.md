@@ -22,6 +22,19 @@ CULINA_CI_PORT=5432 node scripts/check-postgres.mjs
 
 Replace 5432 with the actual mapped local port.
 
+## Persistent application checks
+
+Use a clean, disposable checkout without local environment files. After the root installation and shared build, point `CULINA_CI_PORT` only at the disposable loopback PostgreSQL service described above. The script creates synthetic roles and databases and drops its own test databases afterward. Never supply real credentials.
+
+```sh
+CULINA_CI_PORT=5432 node scripts/check-starter.mjs --platform
+CULINA_CI_PORT=5432 node scripts/check-starter.mjs
+```
+
+The first mode type-checks and builds the actual source host using the root dependencies. The second verifies the independently exported archive, its license, Vercel commands, private copies of the nine local packages and locked install. Each mode builds once without business credentials, then starts two processes with distinct origins, OAuth sessions, restricted database users and synthetic profiles. Both must pass the same checks for missing schema, operator setup, upgrades, grants, inventory writes, public projections, private routes, cross-session denial, revocation and drift. The source run writes normal Next build output under `starter`. The export runs outside the checkout.
+
+The provider and local servers are synthetic. This gate cannot prove managed Git import, TLS negotiation, a live OAuth registration, custom domains or a successful promotion. A failure leaves the existing installation untouched. Keep the previous application revision while correcting the failing path.
+
 ## Focused verification
 
 After `npm run build`, run individual suites with Node’s test runner, for example:
