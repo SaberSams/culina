@@ -5,7 +5,8 @@
   "type": "module",
   "workspaces": [
     "packages/*",
-    "apps/demo"
+    "apps/demo",
+    "starter"
   ],
   "engines": {
     "node": "^22.14.0 || >=24.0.0"
