@@ -14,6 +14,53 @@ Configuration is supplied by the integrating application. Keep trusted configura
 
 Use `configureAdmin` for feature enforcement and `createKitchen` for stock and recipe settings. See the [admin](../packages/admin/README.md) and [kitchen](../packages/kitchen/README.md) package references. Do not substitute client-supplied settings for trusted authorization or connection selection.
 
+## Portable installation settings
+
+The platform keeps [business settings](../starter/lib/business-settings.ts) separate from [deployment configuration](../starter/lib/environment.ts). The application still uses the existing environment variables. [Issue #9](https://github.com/SaberSams/culina/issues/9) covers database storage, revisions and audit history. This contract adds no table, editor or public configuration endpoint.
+
+### Example profile
+
+This fictional profile contains the required version 1 fields and a few optional preferences. It is a validation example. The current host does not read a JSON file.
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "Example Kitchen",
+  "businessType": "food-truck",
+  "currency": "USD",
+  "timeZone": "America/Los_Angeles",
+  "category": "Meals",
+  "primaryLocationId": "prep",
+  "locations": [{ "id": "prep", "name": "Prep room" }],
+  "website": { "description": "Seasonal meals at the market." },
+  "hours": [{ "day": 6, "opens": "09:00", "closes": "14:00" }],
+  "contact": { "email": "hello@example.test" },
+  "enabledModules": ["overview", "inventory", "recipes"]
+}
+```
+
+### Resolution and compatibility
+
+1. `resolveBusinessSettings("bootstrap")` imports the existing allowlisted environment preferences. Version 0 represents that input shape only. An empty environment yields Food business, Meals, Prep room (`prep`), America/Los_Angeles, the description “Menu and upcoming events.” and all seven existing modules. The current application uses this path until storage is implemented.
+2. With an existing installation, pass the trusted record to `resolveBusinessSettings({ stored })`. It takes precedence over every legacy preference. Only absent optional fields receive framework defaults. A missing, incomplete, older or future record fails validation. Never fall back to bootstrap after a failed read.
+3. During local development, `CULINA_DEV_ACCENT="#226644"` previews one color after validation. It requires `NODE_ENV=development`, a loopback application origin and no Vercel metadata. The resolver revalidates a fresh copy. Exclude this variable from builds, operator commands and persisted values.
+4. Use `upgradeBusinessSettings` for explicit imports and operator conversions. Each step advances one schema version and the result must satisfy the current parser. Running it again on a current record preserves its values. Schema versions are independent of deployment versions and edit revisions.
+
+### Field rules
+
+| Scope | Rules and defaults |
+| --- | --- |
+| Identity and website | Require a nonblank name up to 100 characters, an alphabetic recipe category up to 60 characters with spaces or hyphens, and a website description up to 300 characters. Business type defaults to `other`. Additional choices are `bakery`, `cafe`, `food-truck`, `market-vendor` and `restaurant`. |
+| Financial and regional settings | Require `USD` and a supported IANA time zone or `UTC`. An explicit bootstrap `BUSINESS_CURRENCY` must also be `USD`. Locale defaults to `en-US`, preferred units to `metric` and print card size to `3x5`. The dashboard also supports `us-customary` and `4x6`. No stored units, prices or costing dates change. |
+| Locations | Provide 1–100 unique lowercase stock slugs and names. The primary ID must match a listed location and the existing installation. Extra locations describe the profile only. Stock operations still use one verified primary location. |
+| Hours and contact | Default to no published hours or contact details. Use up to 84 nonoverlapping local intervals with ISO weekdays (Monday 1 through Sunday 7) and 24-hour `HH:mm` times. Split overnight intervals at midnight using `24:00` for the closing time. Optional email, phone and address are plain text. |
+| Theme and pages | Accent and sidebar default to `#146452` and `#173730`. Use six-digit hex colors and an optional local static logo path. Navigation defaults to `home`, `menu`, `schedule` in that order. Require home and unique built-in page IDs. No arbitrary URLs, markup fields or scripts. |
+| Modules | Require unique module IDs including `overview`. Supported options are `inventory`, `purchasing`, `recipes`, `costing`, `production` and `catalog`. The list alone grants no access. Membership, role checks and storage planning remain server responsibilities. |
+
+The parser rejects unknown keys at every level. Keep the database URL, schema, canonical origin, OAuth and session secrets, owner IDs, roles and route configuration outside the profile. The host projects explicit fields into the dashboard and installation plan. Profile metadata such as hours, contact and navigation is reserved for later storefront work. Do not serialize the full record into browser props or log rejected values.
+
+After building the workspaces, run `node --test tests/business-settings.test.mjs tests/starter-deployment.test.mjs` from the repository root. To roll back this change, remove any development override and redeploy the previous application with the original environment. No database reversal is required.
+
 ## Shared dashboard configuration
 
 The private dashboard server entry adds [declarative business settings](../packages/dashboard/README.md#declarative-setup)
