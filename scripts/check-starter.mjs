@@ -263,6 +263,13 @@ try {
     env: buildEnv,
   });
   run(["run", "build"], buildEnv);
+  const versionArgs = ["--experimental-strip-types", "scripts/version.ts"];
+  const version = execFileSync(process.execPath, versionArgs, {
+    cwd: app,
+    env: envBase,
+    encoding: "utf8",
+  }).trim();
+  assert.ok(version);
   const installations = [];
   for (let i = 0; i < profiles.length; i++) installations.push(await setup(profiles[i], i));
   function scan(dir) {
@@ -299,6 +306,7 @@ try {
       const html = await response.text();
       assert.equal(response.status, 200, path);
       assert.ok(html.includes(expected), path + " missing " + expected);
+      assert.equal(html.includes("Culina " + version), path.startsWith("/admin"), path);
       assert.ok(
         !html.includes(other.name) && !html.includes(other.product) && !html.includes(other.market),
         "Cross-installation content",
