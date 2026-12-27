@@ -26,7 +26,7 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 16
     services:
       postgres:
         image: postgres:17
@@ -77,6 +77,11 @@ jobs:
         env:
           CULINA_CI_PORT: ${{ job.services.postgres.ports[5432] }}
         run: node scripts/check-postgres.mjs
+
+      - name: Build the source platform and verify two isolated installations
+        env:
+          CULINA_CI_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: node scripts/check-starter.mjs --platform
 
       - name: Export, build and smoke test isolated food-business starters
         env:
