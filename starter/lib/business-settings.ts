@@ -1,0 +1,239 @@
+import {
+  configurePresentation,
+  type DashboardModule,
+  type DashboardPresentation,
+} from "@sabersams/culina-admin";
+
+const businessTypes = [
+  "bakery",
+  "cafe",
+  "food-truck",
+  "market-vendor",
+  "restaurant",
+  "other",
+] as const;
+const pages = ["home", "menu", "schedule"] as const;
+const modules = [
+  "overview",
+  "inventory",
+  "purchasing",
+  "recipes",
+  "costing",
+  "production",
+  "catalog",
+] as const satisfies readonly DashboardModule[];
+
+type Location = Readonly<{ id: string; name: string }>;
+type Hours = Readonly<{ day: number; opens: string; closes: string }>;
+type Contact = Readonly<{ email?: string; phone?: string; address?: string }>;
+
+/** Portable data only. Identity providers, permissions and deployment options live on the server. */
+export type BusinessSettings = DashboardPresentation &
+  Readonly<{
+    schemaVersion: 1;
+    name: string;
+    businessType: (typeof businessTypes)[number];
+    currency: "USD";
+    category: string;
+    primaryLocationId: string;
+    locations: readonly Location[];
+    hours: readonly Hours[];
+    contact: Contact;
+    theme: Readonly<{ accent: string; sidebar: string }>;
+    website: Readonly<{ description: string }>;
+    navigation: readonly (typeof pages)[number][];
+    enabledModules: readonly DashboardModule[];
+  }>;
+
+function settingsVersion(input: unknown): number {
+  const version = Object.getOwnPropertyDescriptor(input ?? {}, "schemaVersion")?.value;
+  if (!Number.isSafeInteger(version) || version < 0 || version > upgrades.length)
+    throw Error("Unsupported business settings version");
+  return version;
+}
+
+function record(input: unknown, keys: readonly string[]): Record<string, unknown> {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    ![null, Object.prototype].includes(Object.getPrototypeOf(input))
+  )
+    throw Error("Expected a plain settings object");
+  for (const key of Reflect.ownKeys(input)) {
+    const field = Object.getOwnPropertyDescriptor(input, key);
+    if (typeof key !== "string" || !keys.includes(key) || !field?.enumerable || !("value" in field))
+      throw Error("Unknown or invalid business setting");
+    if (field.value === undefined) throw Error("Missing business setting");
+  }
+  return input as Record<string, unknown>;
+}
+
+function text(value: unknown, max: number, pattern?: RegExp) {
+  if (
+    typeof value !== "string" ||
+    !value.trim() ||
+    value.length > max ||
+    [...value].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) ||
+    (pattern && !pattern.test(value.trim()))
+  )
+    throw Error("Invalid business settings text");
+  return value.trim();
+}
+
+function choice<T extends string>(value: unknown, allowed: readonly T[]): T {
+  const selected = allowed.find((option) => value === option);
+  if (!selected) throw Error("Unsupported business setting");
+  return selected;
+}
+
+function list<T>(input: unknown, max: number, parse: (item: unknown) => T): readonly T[] {
+  if (
+    !Array.isArray(input) ||
+    input.length > max ||
+    Reflect.ownKeys(input).length !== input.length + 1
+  )
+    throw Error("Invalid business settings list");
+  const values: T[] = [];
+  for (let index = 0; index < input.length; index++) {
+    const entry = Object.getOwnPropertyDescriptor(input, index);
+    if (!entry?.enumerable || !("value" in entry)) throw Error("Invalid business settings entry");
+    values.push(parse(entry.value));
+  }
+  return Object.freeze(values);
+}
+
+function selection<T extends string>(input: unknown, allowed: readonly T[], required: T) {
+  const values = list(input, allowed.length, (item) => choice(item, allowed));
+  if (!values.includes(required) || new Set(values).size !== values.length)
+    throw Error("Missing required selection or duplicate entry");
+  return values;
+}
+
+function contactDetails(input: unknown = {}): Contact {
+  const { email, phone, address } = record(input, ["email", "phone", "address"]);
+  return Object.freeze({
+    ...(email === undefined ? {} : { email: text(email, 254, /^[^\s@]+@[^\s@]+\.[^\s@]+$/) }),
+    ...(phone === undefined ? {} : { phone: text(phone, 32, /^\+?[\d ().-]*\d[\d ().-]*$/) }),
+    ...(address === undefined ? {} : { address: text(address, 300) }),
+  });
+}
+
+// ISO weekdays in local wall time. Split overnight service at midnight.
+function operatingHours(input: unknown = []) {
+  const hours = list(input, 84, (item) => {
+    const { day, opens, closes } = record(item, ["day", "opens", "closes"]);
+    if (typeof day !== "number" || !Number.isInteger(day) || day < 1 || day > 7)
+      throw Error("Invalid weekday");
+    const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    const start = text(opens, 5, clock);
+    const end = closes === "24:00" ? closes : text(closes, 5, clock);
+    if (start >= end) throw Error("Invalid opening interval");
+    return Object.freeze({ day, opens: start, closes: end });
+  });
+  for (const a of hours) {
+    if (hours.some((b) => a !== b && a.day === b.day && b.opens < a.closes && a.opens < b.closes))
+      throw Error("Overlapping opening hours");
+  }
+  return hours;
+}
+
+const slug = /^[a-z][a-z0-9_-]{0,62}$/;
+const color = /^#[0-9a-f]{6}$/i;
+
+/** A stored record is authoritative. Only optional preferences receive defaults. */
+export function parseBusinessSettings(input: unknown): BusinessSettings {
+  if (settingsVersion(input) !== 1) throw Error("Business settings version requires an upgrade");
+  const data = record(input, [
+    "schemaVersion",
+    "name",
+    "businessType",
+    "currency",
+    "category",
+    "primaryLocationId",
+    "locations",
+    "hours",
+    "contact",
+    "theme",
+    "website",
+    "navigation",
+    "enabledModules",
+    "logo",
+    "locale",
+    "timeZone",
+    "preferredUnits",
+    "print",
+  ]);
+  if (data.currency !== "USD") throw Error("Culina supports USD only");
+  if (typeof data.timeZone !== "string") throw Error("Missing business time zone");
+  const { businessType = "other", theme = {}, navigation = pages } = data;
+  const { accent = "#146452", sidebar = "#173730" } = record(theme, ["accent", "sidebar"]);
+  const { description } = record(data.website, ["description"]);
+  const primaryLocationId = text(data.primaryLocationId, 63, slug);
+  const locations = list(data.locations, 100, (item) => {
+    const { id, name } = record(item, ["id", "name"]);
+    return Object.freeze({ id: text(id, 63, slug), name: text(name, 120) });
+  });
+  const ids = new Set(locations.map(({ id }) => id));
+  if (!ids.has(primaryLocationId) || ids.size !== locations.length)
+    throw Error("Missing primary or duplicate stock location");
+  if (data.print !== undefined) record(data.print, ["cardSize"]);
+  const presentation = configurePresentation({
+    logo: data.logo,
+    locale: data.locale,
+    timeZone: data.timeZone,
+    preferredUnits: data.preferredUnits,
+    print: data.print,
+  });
+  return Object.freeze<BusinessSettings>({
+    ...presentation,
+    schemaVersion: 1,
+    name: text(data.name, 100),
+    businessType: choice(businessType, businessTypes),
+    currency: "USD",
+    category: text(data.category, 60, /^[A-Za-z][A-Za-z -]*$/),
+    primaryLocationId,
+    locations,
+    hours: operatingHours(data.hours),
+    contact: contactDetails(data.contact),
+    theme: Object.freeze({ accent: text(accent, 7, color), sidebar: text(sidebar, 7, color) }),
+    website: Object.freeze({ description: text(description, 300) }),
+    navigation: selection(navigation, pages, "home"),
+    enabledModules: selection(data.enabledModules, modules, "overview"),
+  });
+}
+
+// Version zero describes only the legacy environment preferences, never process.env itself.
+function upgradeZero(input: unknown) {
+  const data = record(input, [
+    "schemaVersion",
+    "name",
+    "timeZone",
+    "category",
+    "locationId",
+    "stockName",
+    "accent",
+    "description",
+  ]);
+  return {
+    schemaVersion: 1,
+    name: data.name,
+    timeZone: data.timeZone,
+    currency: "USD",
+    category: data.category,
+    primaryLocationId: data.locationId,
+    locations: [{ id: data.locationId, name: data.stockName }],
+    theme: { accent: data.accent },
+    website: { description: data.description },
+    enabledModules: modules,
+  };
+}
+
+// Index n converts schema n to n + 1. Never skip intermediate conversions.
+const upgrades = [upgradeZero] as const;
+
+/** Explicit import or operator upgrade only. Normal reads call parseBusinessSettings. */
+export function upgradeBusinessSettings(input: unknown): BusinessSettings {
+  for (const step of upgrades.slice(settingsVersion(input))) input = step(input);
+  return parseBusinessSettings(input);
+}

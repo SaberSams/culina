@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { randomBytes } from "node:crypto";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const production = {
   VERCEL: "1",
@@ -47,6 +50,20 @@ test("standalone build validates production metadata without secrets or a databa
   run({}, build, false);
   run({ ...production, VERCEL_ENV: "preview" }, build, false);
   run({ ...production, VERCEL_PROJECT_PRODUCTION_URL: "" }, build, false);
+  run({ ...production, CULINA_DEV_ACCENT: "#123456" }, build, false);
+  run({ ...production, BUSINESS_TIME_ZONE: "+02:00" }, build, false);
+  run({ ...production, BUSINESS_CURRENCY: "EUR" }, build, false);
+});
+
+test("production preflight runs before the shared workspaces are compiled", () => {
+  const root = mkdtempSync(join(tmpdir(), "culina-preflight-"));
+  try {
+    for (const path of ["lib", "scripts", "package.json"])
+      cpSync(join("starter", path), join(root, path), { recursive: true });
+    run(production, [join(root, "scripts", "vercel-build.ts")], true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("OAuth uses the production domain or a trusted override, never a deployment alias", () => {
