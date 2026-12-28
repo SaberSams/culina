@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookieName, cookieOptions, finishLogin, unavailable } from "../../../lib/auth.ts";
 import { authConfig } from "../../../lib/config.ts";
-import { storage } from "../../../lib/runtime.ts";
+import { canEnter } from "../../../lib/host.ts";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -29,8 +29,7 @@ export async function GET(request: NextRequest) {
       );
       if (candidate) {
         reason = "database";
-        const member = await (await storage()).lookup(candidate.user);
-        if (member?.active === true) session = candidate;
+        if (await canEnter(candidate.user)) session = candidate;
         else reason = "membership";
       }
     }

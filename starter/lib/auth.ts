@@ -8,7 +8,7 @@ import {
 } from "node:crypto";
 import { cookies } from "next/headers";
 import { identity } from "@sabersams/culina-auth";
-import { authConfig } from "./config.ts";
+import { authConfig, databaseUrl } from "./config.ts";
 
 const maxAge = 8 * 60 * 60;
 const stateAge = 10 * 60;
@@ -34,11 +34,17 @@ export function cookieOptions(age: number) {
     maxAge: age,
   };
 }
+// Bind both OAuth state and the session to the trusted deployment and database.
+function binding(purpose: Purpose) {
+  const { origin, clientId } = authConfig();
+  const db = new URL(databaseUrl("DATABASE_URL"));
+  return Buffer.from(JSON.stringify([origin, purpose, clientId, db.host, db.pathname]));
+}
 function seal(purpose: Purpose, value: string, age: number) {
-  const { key, origin } = authConfig();
+  const { key } = authConfig();
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
-  cipher.setAAD(Buffer.from(origin + ":" + purpose));
+  cipher.setAAD(binding(purpose));
   const body = Buffer.concat([
     cipher.update(JSON.stringify({ value, expires: Date.now() + age * 1000 })),
     cipher.final(),
@@ -47,12 +53,12 @@ function seal(purpose: Purpose, value: string, age: number) {
 }
 function unseal(purpose: Purpose, token: string | undefined): string | null {
   if (!token || token.length > 4000 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
-  const { key, origin } = authConfig();
+  const { key } = authConfig();
   try {
     const raw = Buffer.from(token, "base64url");
     if (raw.length < 29 || raw.toString("base64url") !== token) return null;
     const decipher = createDecipheriv("aes-256-gcm", key, raw.subarray(0, 12));
-    decipher.setAAD(Buffer.from(origin + ":" + purpose));
+    decipher.setAAD(binding(purpose));
     decipher.setAuthTag(raw.subarray(12, 28));
     const payload: Payload = JSON.parse(
       Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString("utf8"),
@@ -150,12 +156,17 @@ export async function finishLogin(
     typeof data.expires_in === "number" && Number.isSafeInteger(data.expires_in)
       ? Math.min(maxAge, data.expires_in)
       : maxAge;
-  return user && age > 0 ? { user, cookie: seal("session", data.access_token, age), age } : null;
+  return user && age > 0
+    ? { user, cookie: seal("session", user.subject + "." + data.access_token, age), age }
+    : null;
 }
 export async function verifySession() {
   try {
-    const token = unseal("session", (await cookies()).get(cookieName("session"))?.value);
-    return token ? await providerIdentity(token) : null;
+    const cookie = (await cookies()).get(cookieName("session"))?.value;
+    const [subject, token] = (unseal("session", cookie) ?? "").split(".");
+    if (!subject || !token) return null;
+    const user = await providerIdentity(token);
+    return user?.subject === subject ? user : null;
   } catch {
     return null;
   }

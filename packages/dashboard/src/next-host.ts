@@ -1,5 +1,6 @@
 /** App Router host boundary; no framework runtime dependency and no session
  * implementation. Configure one instance per trusted installation/deployment. */
+import { withDashboard } from "@sabersams/culina-admin";
 import { isModule } from "@sabersams/culina-admin/registry";
 import {
   recipePhoto,
@@ -63,7 +64,7 @@ const hasControl = (value: string) =>
   [...value].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
 
 /** Only recognized scalar query keys may cross the server route boundary. */
-function queryValues(input: unknown): ModuleQuery | null {
+function queryValues(module: string, input: unknown): ModuleQuery | null {
   if (
     !input ||
     typeof input !== "object" ||
@@ -72,10 +73,21 @@ function queryValues(input: unknown): ModuleQuery | null {
   )
     return null;
   const result: Record<string, string> = {};
-  for (const [key, value] of Object.entries(input)) {
+  const views =
+    module === "inventory"
+      ? ["stock", "barcodes", "ingredients", "counts"]
+      : module === "purchasing"
+        ? ["orders", "suppliers"]
+        : [];
+  const fields = module === "costing" ? ["id", "day", "runs"] : views.length ? ["id", "view"] : [];
+  for (const key of Reflect.ownKeys(input)) {
+    const value = Object.getOwnPropertyDescriptor(input, key)?.value;
     if (
-      !["view", "id", "day", "runs"].includes(key) ||
+      typeof key !== "string" ||
+      !fields.includes(key) ||
+      (key === "view" && !views.includes(value)) ||
       typeof value !== "string" ||
+      !value.trim() ||
       value.length > 255 ||
       hasControl(value)
     )
@@ -140,10 +152,14 @@ export function createNextDashboardHost(options: NextDashboardHostOptions) {
 
   return Object.freeze({
     overviewPath: routes.href("overview"),
+    async canEnter() {
+      return (await withDashboard(host, undefined, "overview", "read", async () => true)) === true;
+    },
     /** Passed dispatch must be a real host-defined "use server" action. */
     async page(module: unknown, query: unknown, dispatch: Dispatch) {
-      const parsed = queryValues(query);
-      if (!parsed || !isModule(module) || !modules.includes(module)) return null;
+      if (!isModule(module) || !modules.includes(module)) return null;
+      const parsed = queryValues(module, query);
+      if (!parsed) return null;
       try {
         return await renderDashboardModule(host, undefined, module, dispatch, parsed);
       } catch {
@@ -152,13 +168,16 @@ export function createNextDashboardHost(options: NextDashboardHostOptions) {
       }
     },
     action,
-    /** Mount GET at the configured recipes path + /photo; pass getAll("id"). */
-    async photo(ids: unknown) {
+    /** Mount GET at the configured recipes path + /photo; pass the full search parameters. */
+    async photo(input: unknown) {
+      if (!modules.includes("recipes")) return privateResponse(404);
+      const ids =
+        input instanceof URLSearchParams ? (input.size === 1 ? input.getAll("id") : []) : input;
       if (
         !Array.isArray(ids) ||
         ids.length !== 1 ||
         typeof ids[0] !== "string" ||
-        !ids[0] ||
+        !ids[0].trim() ||
         ids[0].length > 255 ||
         hasControl(ids[0])
       )

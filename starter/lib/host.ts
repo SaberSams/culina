@@ -10,7 +10,13 @@ import { verifySession } from "./auth.ts";
 
 const publicPaths = ["/", "/menu", "/schedule"];
 
-export async function dashboard() {
+export function dashboard() {
+  return bindDashboard(verifySession);
+}
+export async function canEnter(user: NonNullable<Awaited<ReturnType<typeof verifySession>>>) {
+  return (await bindDashboard(async () => user)).canEnter();
+}
+async function bindDashboard(verify: typeof verifySession) {
   const { config, services, lookup } = await storage();
   return createNextDashboardHost({
     settings: config.settings,
@@ -18,7 +24,7 @@ export async function dashboard() {
     lookup,
     // Culina already requires an active owner for extension reads and mutations.
     authorizeExtension: async (actor) => actor.role === "owner",
-    verifySession,
+    verifySession: verify,
     requestOrigin: async () => (await headers()).get("origin"),
     origin: config.origin,
     revalidatePath,

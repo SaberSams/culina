@@ -1,10 +1,12 @@
 import type { ReactNode, CSSProperties } from "react";
 export function Storefront({
   name,
+  pages,
   accent,
   children,
 }: {
   name: string;
+  pages: readonly ("home" | "menu" | "schedule")[];
   accent: string;
   children: ReactNode;
 }) {
@@ -15,8 +17,13 @@ export function Storefront({
           {name}
         </a>
         <nav aria-label="Storefront">
-          <a href="/menu">Menu</a>
-          <a href="/schedule">Schedule</a>
+          {pages.map((page) =>
+            page === "home" ? null : (
+              <a key={page} href={"/" + page}>
+                {page === "menu" ? "Menu" : "Schedule"}
+              </a>
+            ),
+          )}
           <a href="/admin">Admin</a>
         </nav>
       </header>

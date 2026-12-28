@@ -9,6 +9,7 @@ import {
 import {
   isExtension,
   isModule,
+  moduleActivation,
   moduleIds,
   moduleRegistry,
   type DashboardExtension,
@@ -276,11 +277,12 @@ export function configureDashboard(
     checkKeys(item, ["label", "href"]);
     register(key, item);
   }
-  const enabled = new Set<DashboardModule>([
+  const enabled: DashboardModule[] = [
     "overview",
     ...admin.features,
     ...(Object.keys(extra) as DashboardExtension[]),
-  ]);
+  ];
+  const activation = moduleActivation(enabled);
   for (const key of enabled) {
     const link = links.get(key);
     if (
@@ -296,7 +298,7 @@ export function configureDashboard(
     theme: { accent: policy.accent, sidebar: policy.sidebar },
     presentation,
     brand: policy.name,
-    links: [...links.values()].filter((link) => enabled.has(link.module)),
+    links: [...links.values()].filter((link) => activation.enabled(link.module)),
     allows: policy.allows,
   };
 }
@@ -329,31 +331,31 @@ export async function withDashboard<
   if (!id) return null;
   return host.withInstallation(request, async (scope) => {
     const principal = await resolvePrincipal(id.provider, id.subject, scope.lookup);
-    if (!principal) return null;
+    if (!principal || (id.provider === "github" && id.subject !== principal.actorId)) return null;
+    const githubActor = id.provider === "github" ? principal.actorId : null;
     const dashboard = configureDashboard(scope.config, host.routes, scope.services);
     const active = dashboard.links.find((link) => link.module === module);
     if (!active || !dashboard.allows(principal.role, "overview")) return null;
-    async function allowed(key: DashboardModule, op: Operation, actor: Principal) {
+    const allowed = async (key: DashboardModule, op: Operation) => {
+      if (op === "write" && !githubActor) return false;
       if (isExtension(key))
-        return actor.role === "owner" && (await scope.authorizeExtension(actor, key, op)) === true;
-      return (
-        dashboard.allows(actor.role, key, op) &&
-        (op === "read" || (id?.provider === "github" && actor.actorId === id.subject))
-      );
-    }
-    if (!(await allowed(module, operation, principal))) return null;
+        return (
+          principal.role === "owner" &&
+          (await scope.authorizeExtension(principal, key, op)) === true
+        );
+      return dashboard.allows(principal.role, key, op);
+    };
+    if (!(await allowed(module, "read"))) return null;
+    let writable: Promise<boolean> | undefined;
+    const canWrite = () => (writable ??= allowed(module, "write"));
+    if (operation === "write" && !(await canWrite())) return null;
     const links: Link[] = [];
-    for (const link of dashboard.links) {
-      if (
-        (link === active && operation === "read") ||
-        (await allowed(link.module, "read", principal))
-      )
-        links.push(link);
-    }
+    for (const link of dashboard.links)
+      if (link === active || (await allowed(link.module, "read"))) links.push(link);
     return work({
       principal,
-      githubActor: id.provider === "github" && id.subject === principal.actorId ? id.subject : null,
-      canWrite: () => allowed(module, "write", principal),
+      githubActor,
+      canWrite,
       service: scope.services[module]!,
       brand: dashboard.brand,
       theme: dashboard.theme,

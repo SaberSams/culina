@@ -1,3 +1,4 @@
+import { moduleActivation } from "@sabersams/culina-admin/registry";
 import { Pool } from "pg";
 import { withDatabase, type Database } from "@sabersams/culina-db";
 import { createKitchen, type Sql, type KitchenSettings } from "@sabersams/culina-kitchen";
@@ -57,6 +58,10 @@ export function createStorage(pool: Pool, config: ReturnType<typeof publicConfig
   const prices = priceBook(run, "operations");
   const batches = production(run, "operations", Object.keys(config.sizes).map(Number));
   const stock = { kitchen, stockName: config.stockName };
+  const activation = moduleActivation(config.plan.modules);
+  const pages = Object.freeze(
+    config.navigation.filter((page) => page === "home" || activation.publicCatalog),
+  );
   const metrics = {
     overview: ["Locations", async () => 1],
     inventory: ["Ingredients", () => kitchen.listIngredients(false)],
@@ -69,6 +74,7 @@ export function createStorage(pool: Pool, config: ReturnType<typeof publicConfig
   const services: ModuleServices = {
     overview: {
       metrics: async (key) => {
+        if (!activation.enabled(key)) throw Error("Unavailable metric");
         const [label, read] = metrics[key];
         const data = await read();
         return [{ label, value: Array.isArray(data) ? data.length : data }];
@@ -130,14 +136,17 @@ export function createStorage(pool: Pool, config: ReturnType<typeof publicConfig
     prices,
     services,
     lookup,
-    publicView: async () =>
-      !config.plan.modules.includes("catalog")
-        ? { products: [], markets: [] }
-        : storefront(
-            await store.list(true),
-            evidence(await kitchen.listCards(), await kitchen.listIngredients(false)),
-            new Date(),
-            config.timeZone,
-          ),
+    pages,
+    async publicView(page?: "menu" | "schedule") {
+      const menu = pages.includes("menu") && (page === undefined || page === "menu");
+      const schedule = pages.includes("schedule") && (page === undefined || page === "schedule");
+      if (!menu && !schedule) return { products: [], markets: [] };
+      const rows: ListingRow[] = await store.list(true);
+      const visible = rows.filter((row) => (row.kind === "product" ? menu : schedule));
+      const source = visible.some((row) => row.kind === "product")
+        ? evidence(await kitchen.listCards(), await kitchen.listIngredients(false))
+        : { cards: [], stock: [] };
+      return storefront(visible, source, new Date(), config.timeZone);
+    },
   };
 }

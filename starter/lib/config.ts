@@ -51,6 +51,7 @@ export function publicConfig(stored: BusinessSettings) {
     accent: business.theme.accent,
     settings,
     plan,
+    navigation: business.navigation,
     description: business.website.description,
     stockName: business.locations.find((location) => location.id === locationId)!.name,
     sizes: { 1: "Single", 2: "Pair" },
