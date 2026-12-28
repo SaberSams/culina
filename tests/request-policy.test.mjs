@@ -283,7 +283,7 @@ test("forged fields, hidden services and invalid direct requests stop before pro
       "costing",
       {
         get id() {
-          assert.fail("read untrusted accessor");
+          return assert.fail("read untrusted accessor");
         },
       },
     ],
