@@ -168,13 +168,67 @@ export function modulePath(id: DashboardModule, basePath = "/admin") {
   return (basePath === "/" ? "" : basePath) + "/" + id;
 }
 
-/** Project backing stores for the operator without activating their screens. */
-export function moduleStores(selection: readonly DashboardModule[]) {
-  const stores = new Set<DashboardExtension>();
-  for (const id of enabledModules(selection)) {
-    const descriptor = moduleRegistry[id];
-    for (const dependency of descriptor.dependencies) stores.add(dependency);
-    if (descriptor.initialize === "initializeModules") stores.add(descriptor.storage);
+type StorageDescriptor = Readonly<{
+  storage: "core" | DashboardExtension;
+  initialize: "initialize" | "initializeModules";
+  dependencies: readonly DashboardExtension[];
+}>;
+
+/** Validate a complete set of descriptors without registering or activating anything. */
+export function resolveModuleDependencies(
+  entries: readonly (readonly [string, StorageDescriptor])[],
+) {
+  const descriptors = new Map(entries);
+  if (descriptors.size !== entries.length || entries.some(([id]) => !isModule(id)))
+    throw Error("Unknown or duplicate module descriptor");
+
+  const visiting = new Set<DashboardModule>();
+  const resolved = new Map<DashboardModule, readonly DashboardExtension[]>();
+  function visit(id: DashboardModule): readonly DashboardExtension[] {
+    const cached = resolved.get(id);
+    if (cached) return cached;
+    if (visiting.has(id)) throw Error("Cyclic module dependency");
+    const descriptor = descriptors.get(id);
+    if (!descriptor) throw Error("Missing module descriptor");
+    const { storage, initialize, dependencies } = descriptor;
+    const extension = isExtension(id);
+    if (
+      storage !== (extension ? id : "core") ||
+      initialize !== (extension ? "initializeModules" : "initialize")
+    )
+      throw Error("Incompatible module storage");
+    if (!Array.isArray(dependencies) || new Set(dependencies).size !== dependencies.length)
+      throw Error("Missing or duplicate module dependencies");
+
+    visiting.add(id);
+    const stores = new Set<DashboardExtension>();
+    for (const dependency of dependencies) {
+      if (!isExtension(dependency)) throw Error("Unknown storage dependency");
+      for (const store of visit(dependency)) stores.add(store);
+    }
+    if (storage !== "core") stores.add(storage);
+    visiting.delete(id);
+    const ordered = Object.freeze([...stores]);
+    resolved.set(id, ordered);
+    return ordered;
   }
-  return Object.freeze([...stores]);
+
+  // Check disabled branches too. Only the selected closures are used for an installation.
+  for (const id of moduleIds) {
+    const stores = visit(id);
+    // A different path may satisfy a registered prerequisite, but it cannot omit one.
+    if (moduleRegistry[id].dependencies.some((store) => !stores.includes(store)))
+      throw Error("Missing required storage dependency");
+  }
+  return Object.freeze(Object.fromEntries(resolved)) as Readonly<
+    Record<DashboardModule, readonly DashboardExtension[]>
+  >;
+}
+
+const storesByModule = resolveModuleDependencies(Object.entries(moduleRegistry));
+
+/** Project backing stores in dependency order without activating their screens. */
+export function moduleStores(selection: readonly DashboardModule[]) {
+  const stores = enabledModules(selection).flatMap((id) => storesByModule[id]);
+  return Object.freeze([...new Set(stores)]);
 }

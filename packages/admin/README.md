@@ -35,16 +35,22 @@ import {
   enabledModules,
   moduleForCommand,
   modulePath,
+  moduleRegistry,
   moduleStores,
+  resolveModuleDependencies,
 } from "@sabersams/culina-admin/registry";
 
 const screens = enabledModules(["overview", "production"]);
 console.log(modulePath("production")); // /admin/production
 console.log(moduleForCommand("batch")); // production
 console.log(moduleStores(screens).join(", ")); // catalog, costing, production
+const stores = resolveModuleDependencies(Object.entries(moduleRegistry));
+console.log(stores.costing.join(", ")); // costing
 ```
 
 `enabledModules` throws on unknown or duplicate IDs and requires overview. It preserves the supplied order. `modulePath` accepts an optional second argument for a canonical internal base path. `moduleForCommand` returns `undefined` for unknown commands. `moduleStores` omits the always-required core and leaves the screen selection unchanged.
+
+`resolveModuleDependencies(entries)` validates storage declarations for the complete set of supported modules and returns a frozen list of transitive stores per screen. It rejects missing, duplicate or unknown IDs, incompatible storage and cycles. This pure helper leaves the built-in registry unchanged. Use `moduleStores` for an installation's selected screens.
 
 ## Dashboard integration
 

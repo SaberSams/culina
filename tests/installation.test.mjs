@@ -36,6 +36,7 @@ test("configuration distinguishes storage dependencies from module access", () =
     { modules: [] },
     { modules: ["overview", "oops"] },
     { modules: ["overview", "overview"] },
+    { modules: Object.assign(Array(3), { 0: "overview", 2: "production" }) },
     { locationId: "Other" },
     { extra: 1 },
     ...[undefined, "public", "information_schema", "pg_temp", "ops.x", 'a"b', "a".repeat(64)].map(

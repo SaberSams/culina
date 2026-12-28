@@ -36,14 +36,14 @@ export async function readConfiguration(session: Pick<Session, "query">) {
   const { rows } = await session.query(
     `SELECT b.revision, a.snapshot,
        (SELECT jsonb_object_agg(module, enabled) FROM culina_config.module_activation
-          WHERE revision = b.revision) AS activation
+          HAVING count(*) = $2 AND bool_and(revision IS NOT DISTINCT FROM b.revision)) AS activation
      FROM culina_config.business_settings b
      JOIN culina_config.configuration_audit a USING (revision)
      JOIN public.culina_stock_location s ON s.location_id = a.snapshot->>'primaryLocationId'
      WHERE b.singleton AND b.revision = (SELECT max(revision) FROM culina_config.configuration_audit)
        AND (SELECT jsonb_agg(jsonb_build_array(version,name,checksum) ORDER BY version)
               FROM culina_config.schema_migrations) = $1::jsonb`,
-    [JSON.stringify(configurationHistory)],
+    [JSON.stringify(configurationHistory), modules.length],
   );
   const row = rows[0];
   if (
@@ -54,6 +54,9 @@ export async function readConfiguration(session: Pick<Session, "query">) {
   )
     throw Error("Missing or incompatible business configuration");
   const settings = parseBusinessSettings(row.snapshot);
+  // Validate the saved plan even on a warm worker. During operator setup the
+  // physical stores may still be pending, so this check must be side-effect free.
+  storagePlan(settings);
   const flags = row.activation as Record<string, unknown> | null;
   if (
     !flags ||
@@ -104,7 +107,13 @@ export async function editConfiguration(
     const settings = parseBusinessSettings(input);
     if (settings.primaryLocationId !== current.settings.primaryLocationId)
       throw Error("Cannot change the installed primary location");
-    await checkInstallation(tx, storagePlan(settings));
+    const proposed = storagePlan(settings);
+    // Check both sides once on this lease. Hiding a damaged store cannot bypass validation.
+    // This union is for schema checks only. Persist exactly the requested screens below.
+    await checkInstallation(tx, {
+      ...proposed,
+      modules: [...new Set([...current.settings.enabledModules, ...proposed.modules])],
+    });
 
     const next = expectedRevision + 1;
     const updated = await tx.query(
@@ -118,11 +127,14 @@ export async function editConfiguration(
         WHERE revision=$3`,
       [next, settings.enabledModules, expectedRevision],
     );
-    await tx.query(
-      "INSERT INTO culina_config.configuration_audit(revision,actor,snapshot) VALUES ($1,$2,$3::jsonb)",
+    const audit = await tx.query(
+      `INSERT INTO culina_config.configuration_audit(revision,actor,snapshot)
+       VALUES ($1,$2,$3::jsonb) RETURNING snapshot = $3::jsonb AS matches`,
       [next, actor.subject, JSON.stringify(settings)],
     );
-    await readConfiguration(tx);
+    if (audit.rows[0]?.matches !== true) throw Error("Inconsistent configuration snapshot");
+    const saved = await readConfiguration(tx);
+    if (saved.revision !== next) throw Error("Inconsistent configuration revision");
     return next;
   });
 

@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
+import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "pg";
 import { dedicatedClient } from "@sabersams/culina-db";
@@ -253,6 +254,52 @@ async function setup(profile, index) {
   assert.equal((await get("/admin/overview", session + "forged")).status, 404);
   return { ...entry, env, session, get, opConnection: env.MIGRATION_DATABASE_URL };
 }
+// Both contenders hid catalog and costing. Verify the running host, then restore
+// the original screen selection as the synthetic owner using only the runtime login.
+async function checkHiddenStores(item, profile) {
+  for (const path of ["/admin/catalog", "/admin/costing", "/admin/inventory"]) {
+    assert.equal((await item.get(path, item.session)).status, 404, path);
+  }
+  const production = await item.get("/admin/production", item.session);
+  assert.equal(production.status, 200);
+  const html = await production.text();
+  assert.ok(html.includes(profile.product) && html.includes(profile.market));
+  for (const path of ["/menu", "/schedule"]) {
+    const response = await item.get(path);
+    assert.equal(response.status, 200);
+    const page = await response.text();
+    assert.ok(!page.includes(profile.product) && !page.includes(profile.market), path);
+  }
+
+  const { readConfiguration, editConfiguration } = await import(
+    pathToFileURL(join(app, "lib/configuration.ts")).href
+  );
+  const client = new Client({ connectionString: item.env.DATABASE_URL });
+  await client.connect();
+  try {
+    const { revision, settings } = await readConfiguration(client);
+    assert.equal(revision, 2);
+    const { rows } = await client.query(
+      "SELECT snapshot->'enabledModules' AS modules FROM culina_config.configuration_audit WHERE revision=1",
+    );
+    const result = await editConfiguration(
+      {
+        db: dedicatedClient({
+          exec: (sql) => client.query(sql),
+          query: (sql, args) => client.query(sql, args),
+        }),
+        verifySession: async () => ({ provider: "github", subject: profile.owner }),
+        invalidate: async () => assert.equal((await readConfiguration(client)).revision, 3),
+      },
+      revision,
+      { ...settings, enabledModules: rows[0].modules },
+    );
+    assert.deepEqual(result, { revision: 3, refreshed: true });
+  } finally {
+    await client.end();
+  }
+}
+
 function installExport() {
   exportStarter(app);
   assert.equal(readFileSync(join(app, "LICENSE"), "utf8"), readFileSync("LICENSE", "utf8"));
@@ -323,6 +370,12 @@ try {
     const item = installations[i],
       profile = profiles[i],
       other = profiles[1 - i];
+    await checkHiddenStores(item, profile);
+    if (i === 0)
+      assert.equal(
+        (await installations[1].get("/admin/catalog", installations[1].session)).status,
+        404,
+      );
     for (const [path, expected] of [
       ["/", "Updated " + profile.name],
       ["/menu", profile.product],
@@ -374,7 +427,11 @@ try {
       assert.deepEqual(history.rows, [
         { revision: 1, event: "import", actor: item.operator, name: profile.name },
         { revision: 2, event: "edit", actor: profile.owner, name: "Updated " + profile.name },
+        { revision: 3, event: "edit", actor: profile.owner, name: "Updated " + profile.name },
       ]);
+      console.log(
+        "Hidden dependencies, isolated reactivation and all three audit revisions verified.",
+      );
       await op.query("UPDATE manager_accounts SET active=false WHERE github_id=$1", [
         profile.owner,
       ]);

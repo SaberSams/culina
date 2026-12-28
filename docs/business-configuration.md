@@ -67,7 +67,9 @@ The [configuration service](../starter/lib/configuration.ts) locks the verified 
 
 After commit, the host clears its local installation cache and revalidates the admin layout, home, menu and schedule. `{ revision, refreshed: false }` means the edit committed but refresh failed. Refresh the affected paths separately. Workers retain their own connection pool and check the database revision on every access. Already running requests may finish on their original revision. The storefront uses the saved branding, description and time zone. Disabling catalog suppresses its public projection. The dashboard uses the saved module list with its existing role policy.
 
-The [module registry](module-registry.md) maps each ID to its route, service, commands and required storage. Selecting production alone alongside overview keeps costing and catalog out of navigation while retaining their backing stores.
+The [module registry](module-registry.md#screens-and-backing-stores) maps each ID to its route, service, commands and required storage. To change visibility, start from the complete saved profile and replace only `enabledModules`. For example, `["overview", "production"]` keeps costing and catalog out of navigation while retaining both stores. Never copy a storage plan into the screen list.
+
+The server validates both the saved and proposed plans. It checks the combined storage requirements on the same database connection before advancing the revision. An edit cannot hide damaged storage by removing the last screen that needs it. The server writes only the requested flags, then checks the new snapshot and activation rows before commit. If a check fails, leave the previous revision in place and investigate the installation. Never repeat the preferences import to repair a failed read.
 
 After building the workspaces, run `node --test tests/business-settings.test.mjs tests/configuration.test.mjs tests/module-registry.test.mjs tests/starter-deployment.test.mjs` from the repository root. See [database history](database.md#platform-configuration) and [verification](verification.md#persistent-application-checks).
 
