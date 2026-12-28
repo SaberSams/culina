@@ -254,7 +254,7 @@ async function setup(profile, index) {
   assert.ok(!session.includes("synthetic_owner_token"));
   assert.equal((await get("/admin/overview", session + "forged")).status, 404);
   const second = cookie(await login("owner-code"), "culina-session");
-  return { ...entry, env, session, second, get, opConnection: env.MIGRATION_DATABASE_URL };
+  return { ...entry, env, session, second, login, get, opConnection: env.MIGRATION_DATABASE_URL };
 }
 // Both contenders hid catalog and costing. Verify the running host, then restore
 // the original screen selection as the synthetic owner using only the runtime login.
@@ -263,6 +263,32 @@ async function checkLayout(item, storefront) {
     process.env.CULINA_CHROME || (process.env.GITHUB_ACTIONS === "true" ? "google-chrome" : "");
   if (!chrome) return;
   const url = item.env.APP_ORIGIN;
+  if (!storefront) {
+    await browserCheck(
+      url,
+      ["admin/settings"],
+      async ({ call, evaluate }) => {
+        assert.ok(
+          await evaluate(
+            '!document.querySelector("form") && document.querySelector("h1").textContent==="Settings unavailable"',
+          ),
+        );
+        for (const type of ["rawKeyDown", "keyUp"])
+          await call("Input.dispatchKeyEvent", {
+            type,
+            key: "Tab",
+            code: "Tab",
+            windowsVirtualKeyCode: 9,
+          });
+        assert.ok(
+          await evaluate(
+            'document.activeElement.matches(".store-button:focus-visible") && document.activeElement.getBoundingClientRect().height>=44',
+          ),
+        );
+      },
+      { chrome, storefront: true },
+    );
+  }
   const paths = storefront
     ? ["", "menu", "schedule"]
     : [
@@ -309,6 +335,12 @@ async function checkLayout(item, storefront) {
         assert.ok(await evaluate('document.activeElement.matches(".culina-skip:focus-visible")'));
         return;
       }
+      if (target.endsWith("/admin/overview"))
+        assert.ok(
+          await evaluate(
+            `document.querySelector('.admin-top a[href="/admin/settings"]').getBoundingClientRect().height>=44`,
+          ),
+        );
       const hrefs = links.map((link) => link.path);
       if (storefront) {
         assert.deepEqual(hrefs, ["/", "/menu", "/schedule", "/admin"]);
@@ -462,10 +494,24 @@ async function checkOwners(item, other, profile, op) {
           args,
         )
       ).rows[0].result;
-    assert.equal(await change(0, [profile.owner, "909", "owner", true, 0, true]), "saved");
+    const addProof = Array.from(html.matchAll(/name="proof" value="([a-f0-9]{64})"/g)).at(-1)?.[1];
+    assert.ok(addProof);
+    const add = new URLSearchParams({
+      kind: "add",
+      revision: "0",
+      proof: addProof,
+      confirm: "yes",
+      target: "999999",
+      targetRole: "owner",
+      status: "active",
+    });
+    assert.match((await post(add)).headers.get("location"), /result=saved/);
+    const invited = cookie(await item.login("outsider-code"), "culina-session");
+    assert.equal((await item.get(path, invited)).status, 200);
+    assert.match((await post(add)).headers.get("location"), /result=conflict/);
     const results = await Promise.all([
       change(0, [profile.owner, profile.owner, "manager", true, 1, false]),
-      change(1, ["909", "909", "owner", false, 1, false]),
+      change(1, ["999999", "999999", "owner", false, 1, false]),
     ]);
     assert.deepEqual(results.sort(), ["conflict", "saved"]);
     const remaining = (
@@ -473,6 +519,9 @@ async function checkOwners(item, other, profile, op) {
     ).rows;
     assert.equal(remaining.length, 1);
     const id = remaining[0].github_id;
+    const removed = id === profile.owner ? invited : item.second;
+    assert.equal((await item.get(path, removed)).status, 404);
+    assert.equal((await post(add, url, removed)).status, 403);
     assert.equal(await change(0, [id, id, "employee", false, 2, false]), "last");
     assert.equal(await change(0, [id, profile.owner, "owner", true, 2, false]), "saved");
     assert.equal((await op.query("SELECT * FROM culina_config.access_audit")).rowCount, 3);
@@ -657,6 +706,7 @@ try {
           assert.equal(page.status, visible.includes(module) ? 200 : 404, role + " " + module);
           const html = await page.text();
           assert.ok(!html.includes("Synthetic recipe for testing"));
+          assert.ok(!html.includes('href="/admin/settings"'));
           if (module === "overview")
             for (const link of [
               "overview",

@@ -8,6 +8,9 @@ import { editConfiguration } from "./configuration.ts";
 import { invalidateConfiguration, storage } from "./runtime.ts";
 import { verifySession } from "./auth.ts";
 
+import { authConfig } from "./config.ts";
+import { ownerContext } from "./owner.ts";
+
 const publicPaths = ["/", "/menu", "/schedule"];
 
 export function dashboard() {
@@ -32,9 +35,6 @@ async function bindDashboard(verify: typeof verifySession) {
     ownerSettings: true,
   });
 }
-
-import { authConfig } from "./config.ts";
-import { ownerContext } from "./owner.ts";
 
 function refreshOwnerViews() {
   invalidateConfiguration();
