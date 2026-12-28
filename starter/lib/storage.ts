@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { withDatabase, type Database } from "@sabersams/culina-db";
 import { createKitchen, type Sql, type KitchenSettings } from "@sabersams/culina-kitchen";
 import {
   listingStore,
@@ -38,11 +39,14 @@ export function createStorage(pool: Pool, config: ReturnType<typeof publicConfig
   // Existing Kitchen SQL contract batches independent reads; mutations lease a single client.
   sql.transaction = async <T extends Promise<Awaited<ReturnType<Sql["query"]>>>[]>(reads: [...T]) =>
     Promise.all(reads) as Promise<{ [I in keyof T]: Awaited<ReturnType<Sql["query"]>> }>;
+  // Each mutation leases one connection. Only the host owns the shared pool.
+  const lease = () => ({ connect: () => pool.connect(), async end() {} });
+  const db: Database = {
+    transaction: (work) => withDatabase(lease(), (session) => session.transaction(work)),
+  };
   const driver: KitchenSettings["db"] = {
     sql: () => sql,
-    // Kitchen releases (or discards) the client and ends this per-write lease.
-    // Only the host that created the shared pool can shut it down.
-    pool: () => ({ connect: () => pool.connect(), async end() {} }),
+    pool: lease,
   };
   const kitchen = createKitchen({
     db: driver,
@@ -117,6 +121,8 @@ export function createStorage(pool: Pool, config: ReturnType<typeof publicConfig
     return row ?? null;
   };
   return {
+    config,
+    db,
     pool,
     run,
     kitchen,
@@ -125,11 +131,13 @@ export function createStorage(pool: Pool, config: ReturnType<typeof publicConfig
     services,
     lookup,
     publicView: async () =>
-      storefront(
-        await store.list(true),
-        evidence(await kitchen.listCards(), await kitchen.listIngredients(false)),
-        new Date(),
-        config.timeZone,
-      ),
+      !config.plan.modules.includes("catalog")
+        ? { products: [], markets: [] }
+        : storefront(
+            await store.list(true),
+            evidence(await kitchen.listCards(), await kitchen.listIngredients(false)),
+            new Date(),
+            config.timeZone,
+          ),
   };
 }

@@ -1,0 +1,125 @@
+import { identity, type Identity } from "@sabersams/culina-auth";
+import type { Database, Session } from "@sabersams/culina-db";
+import { checkInstallation, type Installation } from "@sabersams/culina-db/installation";
+import { modules, parseBusinessSettings, type BusinessSettings } from "./business-settings.ts";
+
+// Same ordered manifest as the operator. Runtime never imports SQL or migration code.
+export const configurationHistory = [
+  [
+    "001",
+    "001_business_settings.sql",
+    "ec3701ebff1c6689ac11a6a0b62386015f88bff27d19ceaf6c0cb57280cd4e62",
+  ],
+] as const;
+
+export function storagePlan(settings: BusinessSettings): Installation {
+  return {
+    locationId: settings.primaryLocationId,
+    schema: "operations",
+    modules: settings.enabledModules,
+  };
+}
+
+/** Read the head, snapshot and activation set at one PostgreSQL statement snapshot. */
+export async function readConfiguration(session: Pick<Session, "query">) {
+  const { rows } = await session.query(
+    `SELECT b.revision, a.snapshot,
+       (SELECT jsonb_object_agg(module, enabled) FROM culina_config.module_activation
+          WHERE revision = b.revision) AS activation
+     FROM culina_config.business_settings b
+     JOIN culina_config.configuration_audit a USING (revision)
+     JOIN public.culina_stock_location s ON s.location_id = a.snapshot->>'primaryLocationId'
+     WHERE b.singleton AND b.revision = (SELECT max(revision) FROM culina_config.configuration_audit)
+       AND (SELECT jsonb_agg(jsonb_build_array(version,name,checksum) ORDER BY version)
+              FROM culina_config.schema_migrations) = $1::jsonb`,
+    [JSON.stringify(configurationHistory)],
+  );
+  const row = rows[0];
+  if (
+    rows.length !== 1 ||
+    typeof row?.revision !== "number" ||
+    !Number.isSafeInteger(row.revision) ||
+    row.revision < 1
+  )
+    throw Error("Missing or incompatible business configuration");
+  const settings = parseBusinessSettings(row.snapshot);
+  const flags = row.activation as Record<string, unknown> | null;
+  if (
+    !flags ||
+    Object.keys(flags).length !== modules.length ||
+    modules.some((key) => flags[key] !== settings.enabledModules.includes(key))
+  )
+    throw Error("Inconsistent module activation");
+  return Object.freeze({ revision: row.revision, settings });
+}
+
+export class ConfigurationConflict extends Error {
+  constructor() {
+    super("Business settings have changed. Reload before saving.");
+  }
+}
+
+type Editor = {
+  db: Database;
+  verifySession: () => Promise<Identity | null>;
+  invalidate: () => void | Promise<void>;
+};
+
+/** Bind the trusted installation and session verifier on the server, never in form data. */
+export async function editConfiguration(
+  { db, verifySession, invalidate }: Editor,
+  expectedRevision: number,
+  input: unknown,
+) {
+  const verified = await verifySession();
+  const actor = identity(verified?.provider, verified?.subject);
+  if (actor?.provider !== "github") throw Error("Owner access required");
+  if (
+    !Number.isSafeInteger(expectedRevision) ||
+    expectedRevision < 1 ||
+    expectedRevision >= 2147483647
+  )
+    throw Error("Invalid configuration revision");
+
+  const revision = await db.transaction(async (tx) => {
+    // A concurrent revocation must finish before this check or wait for this commit.
+    const owner = await tx.query(
+      "SELECT 1 FROM public.manager_accounts WHERE github_id=$1 AND active AND role='owner' FOR SHARE",
+      [actor.subject],
+    );
+    if (owner.rows.length !== 1) throw Error("Owner access required");
+    const current = await readConfiguration(tx);
+    if (current.revision !== expectedRevision) throw new ConfigurationConflict();
+    const settings = parseBusinessSettings(input);
+    if (settings.primaryLocationId !== current.settings.primaryLocationId)
+      throw Error("Cannot change the installed primary location");
+    await checkInstallation(tx, storagePlan(settings));
+
+    const next = expectedRevision + 1;
+    const updated = await tx.query(
+      `UPDATE culina_config.business_settings SET revision=$1
+        WHERE singleton AND revision=$2 RETURNING revision`,
+      [next, expectedRevision],
+    );
+    if (updated.rows.length !== 1) throw new ConfigurationConflict();
+    await tx.query(
+      `UPDATE culina_config.module_activation SET revision=$1, enabled=(module=ANY($2::text[]))
+        WHERE revision=$3`,
+      [next, settings.enabledModules, expectedRevision],
+    );
+    await tx.query(
+      "INSERT INTO culina_config.configuration_audit(revision,actor,snapshot) VALUES ($1,$2,$3::jsonb)",
+      [next, actor.subject, JSON.stringify(settings)],
+    );
+    await readConfiguration(tx);
+    return next;
+  });
+
+  // A refresh failure cannot roll back an accepted edit. Never invite a blind replay.
+  try {
+    await invalidate();
+    return { revision, refreshed: true };
+  } catch {
+    return { revision, refreshed: false };
+  }
+}

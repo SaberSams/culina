@@ -16,7 +16,7 @@ Use `configureAdmin` for feature enforcement and `createKitchen` for stock and r
 
 ## Portable installation settings
 
-The platform keeps [business settings](../starter/lib/business-settings.ts) separate from [deployment configuration](../starter/lib/environment.ts). The application still uses the existing environment variables. [Issue #9](https://github.com/SaberSams/culina/issues/9) covers database storage, revisions and audit history. This contract adds no table, editor or public configuration endpoint.
+The platform keeps [business settings](../starter/lib/business-settings.ts) separate from [deployment configuration](../starter/lib/environment.ts). The persistent application reads the current revision from its own PostgreSQL database. A trusted operator imports the installation's non-secret legacy preferences once. The [operator guide](platform.md#update-and-recovery) covers the transition. The owner-facing editor remains [planned](https://github.com/SaberSams/culina/issues/13).
 
 ### Example profile
 
@@ -41,8 +41,8 @@ This fictional profile contains the required version 1 fields and a few optional
 
 ### Resolution and compatibility
 
-1. `resolveBusinessSettings("bootstrap")` imports the existing allowlisted environment preferences. Version 0 represents that input shape only. An empty environment yields Food business, Meals, Prep room (`prep`), America/Los_Angeles, the description “Menu and upcoming events.” and all seven existing modules. The current application uses this path until storage is implemented.
-2. With an existing installation, pass the trusted record to `resolveBusinessSettings({ stored })`. It takes precedence over every legacy preference. Only absent optional fields receive framework defaults. A missing, incomplete, older or future record fails validation. Never fall back to bootstrap after a failed read.
+1. The operator runs `upgradeBusinessSettings(legacyPreferences())` only while applying configuration migration 001. The import recognizes `BUSINESS_NAME`, `BUSINESS_DESCRIPTION`, `BUSINESS_ACCENT`, `BUSINESS_TIME_ZONE`, `BUSINESS_CURRENCY`, `RECIPE_CATEGORY`, `STOCK_LOCATION` and `STOCK_NAME`. Version 0 represents that input shape only. An empty environment yields Food business, Meals, Prep room (`prep`), America/Los_Angeles, the description “Menu and upcoming events.” and all seven existing modules. Review each value before import. The primary ID must match the installed stock location.
+2. For an existing installation, `readConfiguration` validates the ledger, current revision, profile, selected location and activation records together. Saved settings take precedence over every legacy preference. Only absent optional fields receive framework defaults. A missing, incomplete, older or future record fails validation. Never fall back to bootstrap after a failed read.
 3. During local development, `CULINA_DEV_ACCENT="#226644"` previews one color after validation. It requires `NODE_ENV=development`, a loopback application origin and no Vercel metadata. The resolver revalidates a fresh copy. Exclude this variable from builds, operator commands and persisted values.
 4. Use `upgradeBusinessSettings` for explicit imports and operator conversions. Each step advances one schema version and the result must satisfy the current parser. Running it again on a current record preserves its values. Schema versions are independent of deployment versions and edit revisions.
 
@@ -59,7 +59,15 @@ This fictional profile contains the required version 1 fields and a few optional
 
 The parser rejects unknown keys at every level. Keep the database URL, schema, canonical origin, OAuth and session secrets, owner IDs, roles and route configuration outside the profile. The host projects explicit fields into the dashboard and installation plan. Profile metadata such as hours, contact and navigation is reserved for later storefront work. Do not serialize the full record into browser props or log rejected values.
 
-After building the workspaces, run `node --test tests/business-settings.test.mjs tests/starter-deployment.test.mjs` from the repository root. To roll back this change, remove any development override and redeploy the previous application with the original environment. No database reversal is required.
+### Editing and consistency
+
+The [server adapter](../starter/lib/host.ts) binds `saveBusinessSettings(expectedRevision, input)` to the current origin, session and database. It has no public route or form. Pass a complete portable profile and its positive integer edit revision. Use the original stored values for editing so local previews stay out of the saved data. Never take a database, actor, role or deployment option from form fields.
+
+The [configuration service](../starter/lib/configuration.ts) locks the verified GitHub owner's active account, validates the profile and installed storage, and advances the current revision only if it still matches. A primary stock location change requires a separate data migration. Each successful edit updates activation records and appends one audit snapshot in the same transaction. A stale edit raises `ConfigurationConflict`. Reload, compare and reapply the intended change. Never replay an uncertain commit without reading the current revision first.
+
+After commit, the host clears its local installation cache and revalidates the admin layout, home, menu and schedule. `{ revision, refreshed: false }` means the edit committed but refresh failed. Refresh the affected paths separately. Workers retain their own connection pool and check the database revision on every access. Already running requests may finish on their original revision. The storefront uses the saved branding, description and time zone. Disabling catalog suppresses its public projection. The dashboard uses the saved module list with its existing role policy.
+
+After building the workspaces, run `node --test tests/business-settings.test.mjs tests/configuration.test.mjs tests/starter-deployment.test.mjs` from the repository root. See [database history](database.md#platform-configuration) and [verification](verification.md#persistent-application-checks).
 
 ## Shared dashboard configuration
 

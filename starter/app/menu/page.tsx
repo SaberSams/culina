@@ -3,9 +3,10 @@ import { storage } from "../../lib/runtime.ts";
 import type { Listing } from "@sabersams/culina-catalog";
 export const dynamic = "force-dynamic";
 export default async function Menu() {
-  const products: Listing[] = (await (await storage()).publicView()).products;
+  const { config, publicView } = await storage();
+  const products: Listing[] = (await publicView()).products;
   return (
-    <Storefront>
+    <Storefront name={config.name} accent={config.accent}>
       <h1>Menu</h1>
       {!products.length && <p>Our menu will be available soon.</p>}
       <div className="store-grid">

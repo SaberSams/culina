@@ -13,7 +13,7 @@ const businessTypes = [
   "other",
 ] as const;
 const pages = ["home", "menu", "schedule"] as const;
-const modules = [
+export const modules = Object.freeze([
   "overview",
   "inventory",
   "purchasing",
@@ -21,7 +21,7 @@ const modules = [
   "costing",
   "production",
   "catalog",
-] as const satisfies readonly DashboardModule[];
+] as const satisfies readonly DashboardModule[]);
 
 type Location = Readonly<{ id: string; name: string }>;
 type Hours = Readonly<{ day: number; opens: string; closes: string }>;

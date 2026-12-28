@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookieName, cookieOptions } from "../../../lib/auth.ts";
-import { publicConfig } from "../../../lib/config.ts";
+import { canonicalOrigin } from "../../../lib/environment.ts";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export function POST(request: NextRequest) {
-  const { origin } = publicConfig();
+  const origin = canonicalOrigin();
   if (request.headers.get("origin") !== origin) return new Response(null, { status: 403 });
   const response = NextResponse.redirect(origin + "/", 303);
   response.cookies.set(cookieName("session"), "", cookieOptions(0));

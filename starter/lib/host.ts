@@ -2,13 +2,16 @@ import "server-only";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { createNextDashboardHost } from "@sabersams/culina-dashboard/server";
-import { publicConfig } from "./config.ts";
-import { storage } from "./runtime.ts";
+import { invalidateViews } from "@sabersams/culina-admin";
+import { canonicalOrigin } from "./environment.ts";
+import { editConfiguration } from "./configuration.ts";
+import { invalidateConfiguration, storage } from "./runtime.ts";
 import { verifySession } from "./auth.ts";
 
+const publicPaths = ["/", "/menu", "/schedule"];
+
 export async function dashboard() {
-  const config = publicConfig();
-  const { services, lookup } = await storage();
+  const { config, services, lookup } = await storage();
   return createNextDashboardHost({
     settings: config.settings,
     services,
@@ -19,6 +22,25 @@ export async function dashboard() {
     requestOrigin: async () => (await headers()).get("origin"),
     origin: config.origin,
     revalidatePath,
-    publicPaths: ["/", "/menu", "/schedule"],
+    publicPaths,
   });
+}
+
+// Internal server adapter for the owner editor. No client-callable action or route.
+export async function saveBusinessSettings(expectedRevision: number, input: unknown) {
+  if ((await headers()).get("origin") !== canonicalOrigin()) throw Error("Invalid request origin");
+  const { db } = await storage();
+  return editConfiguration(
+    {
+      db,
+      verifySession,
+      invalidate: () => {
+        invalidateConfiguration();
+        invalidateViews(revalidatePath);
+        for (const path of publicPaths) revalidatePath(path);
+      },
+    },
+    expectedRevision,
+    input,
+  );
 }
