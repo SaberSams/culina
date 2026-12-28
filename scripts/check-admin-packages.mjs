@@ -51,6 +51,8 @@ try {
         "forms",
         "inventory-client",
         "module-actions",
+        "module-input",
+        "module-views",
         "modules",
         "workflows",
         "lines",
@@ -216,7 +218,7 @@ try {
   for (const path of Object.keys(client.metafile.inputs))
     assert.doesNotMatch(
       path,
-      /culina-(?:db|admin)\/|\/(?:modules|module-actions|listings|prices|production)\.m?js$/,
+      /culina-(?:db|admin)\/|\/(?:modules|module-actions|module-input|module-views|listings|prices|production)\.m?js$/,
     );
   console.log("Verified packed identity, policy, React shell and server/client boundaries.");
 } finally {

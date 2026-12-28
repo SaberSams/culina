@@ -25,7 +25,7 @@ export function bindOrderForm({
     items = [],
   }: {
     options: OrderOptions;
-    order?: OrderSummary;
+    order?: Pick<OrderSummary, "id" | "status" | "supplier_id" | "expected_at" | "notes">;
     items?: OrderLine[];
   }) {
     const active = options.suppliers.filter((s) => s.active);

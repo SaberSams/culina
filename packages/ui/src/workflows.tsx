@@ -1,13 +1,8 @@
 "use client";
 import { useActionState, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type {
-  Card,
-  IngredientRow,
-  createKitchen,
-  OrderDetail,
-  CountDetail,
-} from "@sabersams/culina-kitchen";
+import type { Card, IngredientRow, createKitchen } from "@sabersams/culina-kitchen";
+import type { inventoryView, countView, orderView, recipeIngredient } from "./module-views.js";
 import type { DashboardPresentation } from "@sabersams/culina-admin";
 import type { Command, Dispatch, ActionResult } from "./module-actions.js";
 import type { Choice, Market, Pack } from "./production-types.js";
@@ -29,11 +24,11 @@ type Data<K extends keyof ReturnType<typeof createKitchen>> = Awaited<
 >;
 type View =
   | { kind: "ingredients"; rows: IngredientRow[] }
-  | { kind: "stock"; data: Data<"inventoryDetails"> }
+  | { kind: "stock"; data: ReturnType<typeof inventoryView> }
   | { kind: "barcodes"; data: Data<"barcodeCatalog"> }
   | {
       kind: "count";
-      data: CountDetail;
+      data: ReturnType<typeof countView>;
       ingredients: Data<"barcodeCatalog">["ingredients"];
       isOwner: boolean;
     }
@@ -42,13 +37,13 @@ type View =
   | {
       kind: "order";
       options: Data<"purchaseOrderOptions">;
-      detail: Pick<OrderDetail, "order" | "items"> | null;
+      detail: ReturnType<typeof orderView> | null;
       receiptId: string;
     }
   | {
       kind: "recipes";
       cards: Card[];
-      stock: IngredientRow[];
+      stock: ReturnType<typeof recipeIngredient>[];
       categories: readonly string[];
       allowIngredient: boolean;
     }

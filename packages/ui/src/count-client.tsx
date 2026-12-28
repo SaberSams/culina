@@ -28,7 +28,9 @@ export function bindCountClient({
     ingredients,
     isOwner,
   }: {
-    data: CountDetail;
+    data: Omit<CountDetail, "session"> & {
+      session: Pick<CountDetail["session"], "id" | "location_name" | "shift_close" | "status">;
+    };
     ingredients: CountIngredient[];
     isOwner: boolean;
   }) {

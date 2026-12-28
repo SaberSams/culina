@@ -117,7 +117,7 @@ function installation({ name, basePath, logo, locale, role = "owner", roles = ["
         readPhoto: noMutation,
         saveCard: async () => {
           saves++;
-          return { id: "same-card", body: { name } };
+          return { id: "same-card", body: { name, steps: [], lines: [] } };
         },
       },
     },
@@ -180,8 +180,20 @@ test("two concurrently rendered installations remain isolated; flags, roles and 
   assert.equal(await renderDashboardModule(a.host, bRequest, "recipes", noMutation), null);
   assert.equal(await renderDashboardModule(a.host, spoofed, "inventory", noMutation), null);
   assert.equal((await submitModule(a.host, spoofed, "movement", new FormData())).ok, false);
-  assert.equal((await submitModule(b.host, bRequest, "recipe", { intent: "create" })).ok, false);
-  assert.equal((await submitModule(a.host, spoofed, "recipe", { intent: "create" })).ok, true);
+  assert.equal(
+    (
+      await submitModule(b.host, bRequest, "recipe", {
+        intent: "create",
+        body: { name: "Example" },
+      })
+    ).ok,
+    false,
+  );
+  assert.equal(
+    (await submitModule(a.host, spoofed, "recipe", { intent: "create", body: { name: "Example" } }))
+      .ok,
+    true,
+  );
   assert.equal(a.saves(), 1);
   assert.equal(b.saves(), 0);
   assert.deepEqual(a.invalidations, [[["recipes", "overview"], true]]);

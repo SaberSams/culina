@@ -172,7 +172,11 @@ export function createNextDashboardHost(options: NextDashboardHostOptions) {
     async photo(input: unknown) {
       if (!modules.includes("recipes")) return privateResponse(404);
       const ids =
-        input instanceof URLSearchParams ? (input.size === 1 ? input.getAll("id") : []) : input;
+        input instanceof URLSearchParams
+          ? input.size === 1 || (input.size === 2 && /^[1-9]\d{0,9}$/.test(input.get("v") ?? ""))
+            ? input.getAll("id")
+            : []
+          : input;
       if (
         !Array.isArray(ids) ||
         ids.length !== 1 ||

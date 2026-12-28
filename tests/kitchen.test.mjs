@@ -519,7 +519,6 @@ test("bakery stock, receiving, staged counts and nested cards share one independ
     async function attempt(command, values) {
       const input = new FormData();
       for (const [key, value] of Object.entries(values)) input.set(key, value);
-      input.set("actor", "99");
       return submitModule(host, {}, command, input);
     }
     async function send(command, values) {
@@ -541,6 +540,7 @@ test("bakery stock, receiving, staged counts and nested cards share one independ
       unit: "g",
       reason: "opening",
     };
+    assert.equal((await attempt("movement", { ...movement, actor: "99" })).ok, false);
     await send("movement", { ...movement, kind: "count", operation: randomUUID(), quantity: "0" });
     await send("movement", movement);
     await send("movement", movement);
