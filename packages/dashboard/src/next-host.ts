@@ -1,6 +1,6 @@
 /** App Router host boundary; no framework runtime dependency and no session
  * implementation. Configure one instance per trusted installation/deployment. */
-import type { DashboardModule } from "@sabersams/culina-admin";
+import { isModule } from "@sabersams/culina-admin/registry";
 import {
   recipePhoto,
   submitModule,
@@ -143,16 +143,9 @@ export function createNextDashboardHost(options: NextDashboardHostOptions) {
     /** Passed dispatch must be a real host-defined "use server" action. */
     async page(module: unknown, query: unknown, dispatch: Dispatch) {
       const parsed = queryValues(query);
-      if (!parsed || typeof module !== "string" || !modules.includes(module as DashboardModule))
-        return null;
+      if (!parsed || !isModule(module) || !modules.includes(module)) return null;
       try {
-        return await renderDashboardModule(
-          host,
-          undefined,
-          module as DashboardModule,
-          dispatch,
-          parsed,
-        );
+        return await renderDashboardModule(host, undefined, module, dispatch, parsed);
       } catch {
         // No raw provider, DB, or configuration error crosses the boundary.
         throw Error("Dashboard temporarily unavailable");

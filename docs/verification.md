@@ -39,6 +39,8 @@ The provider and local servers are synthetic. This gate cannot prove managed Git
 
 ## Focused verification
 
+After building the workspaces, run `node --test tests/module-registry.test.mjs` to check the [registry](module-registry.md) against the host services, routes, commands, roles and all 64 supported screen selections. The packed admin check in `npm run check` also bundles the registry for a browser with tree shaking disabled and requires a single input with no imports.
+
 After `npm run build`, run individual suites with Node’s test runner, for example:
 
 ```sh

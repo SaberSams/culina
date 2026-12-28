@@ -1,6 +1,11 @@
+import { moduleStores } from "@sabersams/culina-admin/registry";
 import { identity, type Identity } from "@sabersams/culina-auth";
 import type { Database, Session } from "@sabersams/culina-db";
-import { checkInstallation, type Installation } from "@sabersams/culina-db/installation";
+import {
+  checkInstallation,
+  installationPlan,
+  type Installation,
+} from "@sabersams/culina-db/installation";
 import { modules, parseBusinessSettings, type BusinessSettings } from "./business-settings.ts";
 
 // Same ordered manifest as the operator. Runtime never imports SQL or migration code.
@@ -13,11 +18,17 @@ export const configurationHistory = [
 ] as const;
 
 export function storagePlan(settings: BusinessSettings): Installation {
-  return {
+  const plan = {
     locationId: settings.primaryLocationId,
     schema: "operations",
     modules: settings.enabledModules,
   };
+  // The standalone database package checks its supported stores independently.
+  const stores = moduleStores(plan.modules);
+  const { required } = installationPlan(plan);
+  if (stores.length !== required.length || stores.some((store) => !required.includes(store)))
+    throw Error("Incompatible module storage plan");
+  return plan;
 }
 
 /** Read the head, snapshot and activation set at one PostgreSQL statement snapshot. */

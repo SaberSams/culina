@@ -33,7 +33,12 @@ try {
   for (const pkg of packed) {
     const files = ["LICENSE", "README.md", "dist/index.d.ts", "dist/index.js", "package.json"];
     if (pkg.name === "@sabersams/culina-admin")
-      files.push("dist/boundaries.d.mts", "dist/boundaries.mjs");
+      files.push(
+        "dist/boundaries.d.mts",
+        "dist/boundaries.mjs",
+        "dist/registry.js",
+        "dist/registry.d.ts",
+      );
     if (pkg.name === "@sabersams/culina-ui") {
       files.push("dashboard.css", "recipes.css", "reader.css");
       for (const screen of [
@@ -166,6 +171,27 @@ try {
     ],
     { cwd: temp },
   );
+  // Resolve the public registry exactly as a browser consumer would, even with
+  // unused exports retained. No auth, host, SQL or migration import is allowed.
+  const registry = await build({
+    absWorkingDir: temp,
+    entryPoints: ["@sabersams/culina-admin/registry"],
+    bundle: true,
+    platform: "browser",
+    format: "esm",
+    treeShaking: false,
+    write: false,
+    metafile: true,
+  });
+  const inputs = Object.entries(registry.metafile.inputs);
+  assert.equal(inputs.length, 1);
+  assert.match(inputs[0][0].replaceAll("\\", "/"), /culina-admin\/dist\/registry\.js$/);
+  assert.deepEqual(inputs[0][1].imports, []);
+  assert.doesNotMatch(
+    registry.outputFiles[0].text,
+    /process\.env|DATABASE_URL|manager_accounts|schema_migrations|pg_advisory|CREATE TABLE|node:|require\(/,
+  );
+
   // Inspect the client boundary inside the installed archive, including all bound controls.
   const uiDir = join(temp, "node_modules/@sabersams/culina-ui");
   const ui = JSON.parse(readFileSync(join(uiDir, "package.json"), "utf8"));

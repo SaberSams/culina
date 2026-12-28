@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { moduleStores } from "@sabersams/culina-admin/registry";
 import type { Database, Session } from "@sabersams/culina-db";
 import { checkInstallation } from "@sabersams/culina-db/installation";
 import {
@@ -76,7 +77,10 @@ export async function installPlatform(db: Database, runtimeRole: string, setup: 
     await initialize(scoped, { kind: "fresh", runtimeRole });
     const { settings } = await migrateConfiguration(tx, setup);
     // Keep the complete existing storage footprint even if an owner hides a screen.
-    await initializeModules(scoped, { ...storagePlan(settings), modules });
+    await initializeModules(scoped, {
+      ...storagePlan(settings),
+      modules: ["overview", ...moduleStores(modules)],
+    });
 
     // initialize verified the restricted role and its identifier above.
     const role = '"' + runtimeRole + '"';

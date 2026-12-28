@@ -4,23 +4,19 @@ import {
   configureAdmin,
   type DashboardConfig,
   type DashboardModule,
-  type DashboardExtension,
   type DashboardRoutes,
   type DashboardPresentationInput,
   type Feature,
 } from "@sabersams/culina-admin";
 import { configureModules, type ModuleServices } from "@sabersams/culina-ui/modules";
+import {
+  enabledModules,
+  isExtension,
+  moduleIds,
+  modulePath,
+  moduleRegistry,
+} from "@sabersams/culina-admin/registry";
 
-const labels = {
-  overview: "Overview",
-  inventory: "Inventory",
-  recipes: "Recipes",
-  purchasing: "Purchasing",
-  costing: "Costing",
-  production: "Production",
-  catalog: "Catalog",
-} as const satisfies Record<DashboardModule, string>;
-const builtIn = ["inventory", "recipes", "purchasing"] as const;
 type Role = DashboardConfig["admin"]["roles"][number];
 
 export type BusinessDashboardSettings = Readonly<{
@@ -84,25 +80,14 @@ export function configureBusinessDashboard(
   );
   const name = label(input.name, "business name");
   const {
-    enabledModules,
+    enabledModules: selection,
     basePath = "/admin",
     roles = ["owner"],
     theme = {},
     labels: customLabels = {},
   } = input;
-  if (
-    typeof basePath !== "string" ||
-    basePath.length > 160 ||
-    !/^\/(?:[A-Za-z0-9_~-]+(?:\/[A-Za-z0-9_~-]+)*)?$/.test(basePath)
-  )
-    throw Error("Base path must be a canonical internal path");
-  if (
-    !Array.isArray(enabledModules) ||
-    !enabledModules.includes("overview") ||
-    new Set(enabledModules).size !== enabledModules.length ||
-    enabledModules.some((key) => typeof key !== "string" || !Object.hasOwn(labels, key))
-  )
-    throw Error("Enabled modules must be unique registered modules including overview");
+  const modules = enabledModules(selection);
+  if (typeof basePath !== "string") throw Error("Invalid base path");
   if (
     !Array.isArray(roles) ||
     !roles.length ||
@@ -117,9 +102,9 @@ export function configureBusinessDashboard(
     ![accent, sidebar].every((value) => /^#[0-9a-f]{6}$/i.test(value))
   )
     throw Error("Theme colors must be six-digit hex values");
-  const configuredLabels = record(customLabels, Object.keys(labels), "module label");
+  const configuredLabels = record(customLabels, moduleIds, "module label");
   for (const key of Object.keys(configuredLabels)) {
-    if (!enabledModules.includes(key)) throw Error("Cannot label a disabled module");
+    if (!modules.some((id) => id === key)) throw Error("Cannot label a disabled module");
     label(configuredLabels[key], "module label");
   }
   const presentation = configurePresentation(
@@ -129,12 +114,7 @@ export function configureBusinessDashboard(
         .map((key) => [key, input[key]]),
     ),
   );
-  const modules = Object.freeze([...enabledModules] as DashboardModule[]);
-  // One route namespace per installation; reject unknown paths, not user-provided IDs.
-  const href: DashboardRoutes["href"] = (module) => {
-    if (!Object.hasOwn(labels, module)) throw Error("Unknown dashboard module");
-    return (basePath === "/" ? "" : basePath) + "/" + module;
-  };
+  const href: DashboardRoutes["href"] = (module) => modulePath(module, basePath);
   if (typeof invalidate !== "function") throw Error("Missing dashboard invalidation adapter");
   const routes: DashboardRoutes = Object.freeze({
     href,
@@ -146,10 +126,10 @@ export function configureBusinessDashboard(
   });
   const destination = (module: DashboardModule) =>
     Object.freeze({
-      label: label(configuredLabels[module] ?? labels[module], "module label"),
+      label: label(configuredLabels[module] ?? moduleRegistry[module].label, "module label"),
       href: href(module),
     });
-  const features = modules.filter((m): m is Feature => builtIn.some((key) => key === m));
+  const features = modules.filter((m): m is Feature => moduleRegistry[m].navigation === "feature");
   const config: DashboardConfig = Object.freeze({
     admin: Object.freeze({
       name,
@@ -165,11 +145,7 @@ export function configureBusinessDashboard(
     }),
     extensions: Object.freeze(
       Object.fromEntries(
-        modules
-          .filter(
-            (m): m is DashboardExtension => m !== "overview" && !builtIn.some((key) => key === m),
-          )
-          .map((module) => [module, destination(module)]),
+        modules.filter(isExtension).map((module) => [module, destination(module)]),
       ),
     ),
     presentation,

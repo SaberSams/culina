@@ -10,6 +10,7 @@ import {
   type DashboardModule,
   type DashboardPresentation,
 } from "@sabersams/culina-admin";
+import { moduleRegistry } from "@sabersams/culina-admin/registry";
 import { estimate, pacificDay, validDay, usd } from "@sabersams/culina-costing";
 import { compatibleUnits } from "@sabersams/culina-core/units";
 import { Calculator } from "@sabersams/culina-costing/calculator";
@@ -885,6 +886,56 @@ function methods<T extends object>(adapter: T, ...names: (keyof T & string)[]) {
     if (typeof adapter?.[name] !== "function") throw Error("Missing module method: " + name);
 }
 
+// Configuration families can be shared without sharing service methods or authorization.
+function validateOptions(key: DashboardModule, service: Service<DashboardModule>) {
+  switch (moduleRegistry[key].configuration) {
+    case "none":
+      return;
+    case "stock":
+      if (
+        !("stockName" in service) ||
+        typeof service.stockName !== "string" ||
+        !service.stockName.trim()
+      )
+        throw Error("Missing stock label");
+      return;
+    case "categories": {
+      if (!("categories" in service)) throw Error("Invalid recipe categories");
+      const { categories } = service;
+      if (
+        !Array.isArray(categories) ||
+        !categories.length ||
+        categories.some(
+          (c) => typeof c !== "string" || c.trim() !== c || c.length > 60 || !/^[a-z]/i.test(c),
+        ) ||
+        new Set(categories.map((c) => c[0]!.toUpperCase())).size !== categories.length
+      )
+        throw Error("Invalid recipe categories");
+      return;
+    }
+    case "listings": {
+      if (!("prefix" in service) || !("sizes" in service)) throw Error("Invalid listing settings");
+      const { prefix, sizes } = service;
+      if (typeof prefix !== "string" || !/^[a-z][a-z0-9-]{0,43}$/.test(prefix))
+        throw Error("Invalid product prefix");
+      if (
+        !sizes ||
+        Array.isArray(sizes) ||
+        !Object.keys(sizes).length ||
+        Object.entries(sizes).some(
+          ([n, label]) =>
+            !/^[1-9]\d{0,5}$/.test(n) ||
+            typeof label !== "string" ||
+            !label.trim() ||
+            label.length > 80,
+        )
+      )
+        throw Error("Invalid package sizes");
+      return;
+    }
+  }
+}
+
 /** Run once per deployment configuration, before accepting requests. No adapter is invoked except routing. */
 export function configureModules(
   config: DashboardConfig,
@@ -894,14 +945,14 @@ export function configureModules(
   const dashboard = configureDashboard(config, routes, services);
   const modules = dashboard.links.map((link) => link.module);
   for (const key of modules) {
+    validateOptions(key, services[key]!);
     switch (key) {
       case "overview":
         methods(services.overview, "metrics");
         break;
       case "inventory":
       case "purchasing": {
-        const { kitchen, stockName } = services[key]!;
-        if (typeof stockName !== "string" || !stockName.trim()) throw Error("Missing stock label");
+        const { kitchen } = services[key]!;
         if (key === "inventory")
           methods(
             kitchen,
@@ -942,17 +993,8 @@ export function configureModules(
         break;
       }
       case "recipes": {
-        const { kitchen, categories } = services.recipes!;
+        const { kitchen } = services.recipes!;
         methods(kitchen, "listCards", "listIngredients", "readPhoto", "saveCard");
-        if (
-          !Array.isArray(categories) ||
-          !categories.length ||
-          categories.some(
-            (c) => typeof c !== "string" || c.trim() !== c || c.length > 60 || !/^[a-z]/i.test(c),
-          ) ||
-          new Set(categories.map((c) => c[0]!.toUpperCase())).size !== categories.length
-        )
-          throw Error("Invalid recipe categories");
         break;
       }
       case "costing":
@@ -964,24 +1006,9 @@ export function configureModules(
         }
         break;
       case "catalog": {
-        const { store, kitchen, prefix, sizes } = services.catalog!;
+        const { store, kitchen } = services.catalog!;
         methods(store, "list", "save", "change");
         methods(kitchen, "listCards", "listIngredients");
-        if (typeof prefix !== "string" || !/^[a-z][a-z0-9-]{0,43}$/.test(prefix))
-          throw Error("Invalid product prefix");
-        if (
-          !sizes ||
-          Array.isArray(sizes) ||
-          !Object.keys(sizes).length ||
-          Object.entries(sizes).some(
-            ([n, label]) =>
-              !/^[1-9]\d{0,5}$/.test(n) ||
-              typeof label !== "string" ||
-              !label.trim() ||
-              label.length > 80,
-          )
-        )
-          throw Error("Invalid package sizes");
         break;
       }
       case "production":

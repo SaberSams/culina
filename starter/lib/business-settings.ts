@@ -3,6 +3,8 @@ import {
   type DashboardModule,
   type DashboardPresentation,
 } from "@sabersams/culina-admin";
+import { enabledModules, moduleIds as modules } from "@sabersams/culina-admin/registry";
+export { modules };
 
 const businessTypes = [
   "bakery",
@@ -13,16 +15,6 @@ const businessTypes = [
   "other",
 ] as const;
 const pages = ["home", "menu", "schedule"] as const;
-export const modules = Object.freeze([
-  "overview",
-  "inventory",
-  "purchasing",
-  "recipes",
-  "costing",
-  "production",
-  "catalog",
-] as const satisfies readonly DashboardModule[]);
-
 type Location = Readonly<{ id: string; name: string }>;
 type Hours = Readonly<{ day: number; opens: string; closes: string }>;
 type Contact = Readonly<{ email?: string; phone?: string; address?: string }>;
@@ -199,7 +191,7 @@ export function parseBusinessSettings(input: unknown): BusinessSettings {
     theme: Object.freeze({ accent: text(accent, 7, color), sidebar: text(sidebar, 7, color) }),
     website: Object.freeze({ description: text(description, 300) }),
     navigation: selection(navigation, pages, "home"),
-    enabledModules: selection(data.enabledModules, modules, "overview"),
+    enabledModules: enabledModules(data.enabledModules),
   });
 }
 

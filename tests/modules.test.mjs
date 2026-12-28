@@ -1,3 +1,9 @@
+import {
+  moduleIds,
+  moduleRegistry,
+  moduleForCommand,
+  isExtension,
+} from "@sabersams/culina-admin/registry";
 import { PGlite } from "@electric-sql/pglite";
 import { initialize, initializeModules, provision } from "@sabersams/culina-db/migrations";
 import { priceBook } from "@sabersams/culina-costing/prices";
@@ -444,32 +450,7 @@ test("product approval uses fresh evidence and edits preserve the product identi
 });
 
 test("disabled modules and revoked accounts stop every command before input processing", async () => {
-  const commands = [
-    "ingredient",
-    "movement",
-    "unit",
-    "barcode",
-    "barcodeStatus",
-    "start",
-    "scan",
-    "undo",
-    "loose",
-    "finish",
-    "supplier",
-    "supplierStatus",
-    "link",
-    "prefer",
-    "order",
-    "transition",
-    "adjust",
-    "receive",
-    "recipe",
-    "price",
-    "batch",
-    "draft",
-    "publish",
-    "withdraw",
-  ];
+  const commands = moduleIds.flatMap((id) => moduleRegistry[id].commands);
   for (const mode of ["disabled", "revoked", "signed-out", "manager", "mismatch", "write-only"]) {
     const { host, scope, refresh, submit } = fixture(mode === "manager" ? "manager" : "owner");
     if (mode === "disabled") {
@@ -483,11 +464,7 @@ test("disabled modules and revoked accounts stop every command before input proc
       scope.lookup = async () => ({ active: true, actorId: "99", role: "owner" });
     if (mode === "write-only") scope.authorizeExtension = async (_, key, op) => op === "write";
     for (const command of commands) {
-      if (
-        mode === "write-only" &&
-        !["price", "batch", "draft", "publish", "withdraw"].includes(command)
-      )
-        continue;
+      if (mode === "write-only" && !isExtension(moduleForCommand(command))) continue;
       let touched = false;
       const input = new Proxy(form(), {
         get() {

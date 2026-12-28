@@ -1,3 +1,4 @@
+import { moduleForCommand, type ModuleCommand } from "@sabersams/culina-admin/registry";
 import { randomUUID } from "node:crypto";
 import { withDashboard, type DashboardHost, type DashboardModule } from "@sabersams/culina-admin";
 import type { createKitchen, Card, Change } from "@sabersams/culina-kitchen";
@@ -45,33 +46,7 @@ export type ListingRow = { id: string; revision: number; visible: boolean } & (
   | { kind: "market"; draft: ReturnType<typeof market> }
   | { kind: "product"; draft: ReturnType<typeof product> }
 );
-const operations = {
-  ingredient: "inventory",
-  movement: "inventory",
-  unit: "inventory",
-  barcode: "inventory",
-  barcodeStatus: "inventory",
-  start: "inventory",
-  scan: "inventory",
-  undo: "inventory",
-  loose: "inventory",
-  finish: "inventory",
-  supplier: "purchasing",
-  supplierStatus: "purchasing",
-  link: "purchasing",
-  prefer: "purchasing",
-  order: "purchasing",
-  transition: "purchasing",
-  adjust: "purchasing",
-  receive: "purchasing",
-  recipe: "recipes",
-  price: "costing",
-  batch: "production",
-  draft: "catalog",
-  publish: "catalog",
-  withdraw: "catalog",
-} as const;
-export type Command = keyof typeof operations;
+export type Command = ModuleCommand;
 export type ActionResult = { ok: boolean; message: string; id?: string; card?: Card };
 export type Dispatch = (command: Command, input: FormData | Change) => Promise<ActionResult>;
 
@@ -331,8 +306,8 @@ export async function submitModule<R>(
     ok: false,
     message: "Unable to confirm this change. Refresh and check access, inputs and current records.",
   };
-  if (typeof command !== "string" || !Object.hasOwn(operations, command)) return failure;
-  const module = operations[command];
+  const module = moduleForCommand(command);
+  if (!module) return failure;
   let result: Partial<ActionResult> | null;
   try {
     result = await withDashboard(
