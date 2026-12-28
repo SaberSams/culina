@@ -4,9 +4,9 @@ Culina is a reusable, self-hosted framework for mobile food businesses. Keep rec
 
 ## Working agreements
 
-- **On pushback** recheck the evidence, explain the trade-off and correct mistakes. A question alone does not change the requested behavior.
-- **On blockers** diagnose the failure, try a safe alternative and continue independent work. Report the exact blocker, checks left and smallest decision needed.
-- **On long runs** checkpoint milestones and the next action in [PROGRESS.md](PROGRESS.md). Resume from the verified revision. Follow relevant CI to completion and use [DONE.md](DONE.md) for handoff.
+- **On pushback** evaluate the evidence. Explain sound decisions, investigate uncertainty and acknowledge and correct specific mistakes.
+- **On blockers** try a safe alternative within scope and continue independent work. After two failures of an external call, record the blocker in [PROGRESS.md](PROGRESS.md) and use a testable mock where possible. Report what still needs live verification.
+- **On long runs** share meaningful updates roughly every minute. Record milestones and next steps in the progress log. Follow relevant CI to completion and use [DONE.md](DONE.md) for handoff.
 
 ## Roles
 
@@ -22,9 +22,10 @@ Run from the npm workspace root with Node 22.14+ on 22.x or Node 24+. Use strict
 
 ## Boundaries
 
-- Branch from `dev` and open PRs into `dev`. Preserve SHA-256 Git support. Never auto-merge, change `main`, release, deploy or modify downstream applications. Each needs explicit approval.
-- Preserve [archive policy](docs/releases.md). Leave unrelated candidates alone. Never republish an existing version after archive changes. Pushes and PRs must not publish.
-- Keep credentials and business data out of code, fixtures and logs. Use synthetic fixtures and disposable databases only. Never touch live data or rewrite historical SQL or checksums.
+- Branch from `dev` and open PRs into `dev`. Preserve SHA-256 Git support. Require explicit approval for merges, force pushes, changes to `main`, deployments, releases and downstream applications.
+- Follow [archive policy](docs/releases.md). Leave unrelated candidates alone. Publication requires manual dispatch of the approved pinned version. Never republish a changed archive at the same version. Pushes and PRs must not publish.
+- Stay within repository scope. Never read or print real `.env` files, API keys or credentials. Keep business data, branding and deployment settings out of shared logic.
+- Use synthetic fixtures and disposable databases only. Never touch live data or rewrite historical SQL or checksums. Destructive resets require explicit approval.
 - Enforce [server authorization](SECURITY.md) for reads and writes. Derive actors from verified sessions. Preserve installation isolation, transaction scope, audit history and disabled data. Keep migrations operator-only.
 - Keep the [platform, demo and standalone export](docs/decisions/005-framework.md) distinct. Separate browser, server and operator imports. Check export maps and tests for [API changes](docs/api.md). Never import another package’s private output.
 - Follow [contributing](CONTRIBUTING.md). Keep docs, examples and exports aligned. Documentation-only work may change necessary comments, never behavior. Describe compatibility, upgrades, security and rollback in the PR.
