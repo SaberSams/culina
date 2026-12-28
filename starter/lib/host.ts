@@ -8,6 +8,9 @@ import { editConfiguration } from "./configuration.ts";
 import { invalidateConfiguration, storage } from "./runtime.ts";
 import { verifySession } from "./auth.ts";
 
+import { authConfig } from "./config.ts";
+import { ownerContext } from "./owner.ts";
+
 const publicPaths = ["/", "/menu", "/schedule"];
 
 export function dashboard() {
@@ -29,10 +32,31 @@ async function bindDashboard(verify: typeof verifySession) {
     origin: config.origin,
     revalidatePath,
     publicPaths,
+    ownerSettings: true,
   });
 }
 
-// Internal server adapter for the owner editor. No client-callable action or route.
+function refreshOwnerViews() {
+  invalidateConfiguration();
+  invalidateViews(revalidatePath);
+  for (const path of [...publicPaths, "/admin/settings"]) revalidatePath(path);
+}
+
+export async function owner() {
+  const user = await verifySession();
+  if (!user) return null;
+  const { db, lookup } = await storage();
+  const { origin, key } = authConfig();
+  return ownerContext({
+    db,
+    lookup,
+    origin,
+    key,
+    verifySession: async () => user,
+    invalidate: refreshOwnerViews,
+  });
+}
+
 export async function saveBusinessSettings(expectedRevision: number, input: unknown) {
   if ((await headers()).get("origin") !== canonicalOrigin()) throw Error("Invalid request origin");
   const { db } = await storage();
@@ -40,11 +64,7 @@ export async function saveBusinessSettings(expectedRevision: number, input: unkn
     {
       db,
       verifySession,
-      invalidate: () => {
-        invalidateConfiguration();
-        invalidateViews(revalidatePath);
-        for (const path of publicPaths) revalidatePath(path);
-      },
+      invalidate: refreshOwnerViews,
     },
     expectedRevision,
     input,

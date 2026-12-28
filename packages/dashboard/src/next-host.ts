@@ -31,6 +31,8 @@ export type NextDashboardHostOptions = Readonly<{
   /** Bind Next revalidatePath to this installation only. */
   revalidatePath: (path: string) => void | Promise<void>;
   /** Optional revalidation of this installation's public projections. */
+  /** Expose the standard settings destination on owner overviews only. */
+  ownerSettings?: boolean;
   publicPaths?: readonly string[];
 }>;
 
@@ -170,7 +172,14 @@ export function createNextDashboardHost(options: NextDashboardHostOptions) {
       const parsed = queryValues(module, query);
       if (!parsed) return null;
       try {
-        return await renderDashboardModule(host, undefined, module, dispatch, parsed);
+        return await renderDashboardModule(
+          host,
+          undefined,
+          module,
+          dispatch,
+          parsed,
+          options.ownerSettings,
+        );
       } catch {
         // No raw provider, DB, or configuration error crosses the boundary.
         throw Error("Dashboard temporarily unavailable");

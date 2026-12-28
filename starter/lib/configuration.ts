@@ -15,6 +15,7 @@ export const configurationHistory = [
     "001_business_settings.sql",
     "ec3701ebff1c6689ac11a6a0b62386015f88bff27d19ceaf6c0cb57280cd4e62",
   ],
+  ["002", "002_access.sql", "580b6ca7e9b02166d3c277f77c14a3454cc6660bdbb86ada041cbb4736da1c31"],
 ] as const;
 
 export function storagePlan(settings: BusinessSettings): Installation {

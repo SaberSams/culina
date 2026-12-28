@@ -33,6 +33,7 @@ export async function renderDashboardPage<R, M extends DashboardModule>(
   request: R,
   module: M,
   read: (context: DashboardPageContext<M>) => Promise<DashboardPage | null>,
+  ownerSettings = false,
 ) {
   return withDashboard(host, request, module, "read", async (scope) => {
     const title = scope.links.find((link) => link.module === module)!.label;
@@ -68,7 +69,16 @@ export async function renderDashboardPage<R, M extends DashboardModule>(
         subtitle={page.subtitle ?? (canWrite ? "Manage" : "Read only")}
         active={scope.active}
         links={scope.links}
-        actions={page.actions}
+        actions={
+          ownerSettings &&
+          module === "overview" &&
+          scope.githubActor &&
+          scope.principal.role === "owner" ? (
+            <a href="/admin/settings">Business settings</a>
+          ) : (
+            page.actions
+          )
+        }
       >
         {page.content}
       </DashboardShell>
@@ -77,22 +87,28 @@ export async function renderDashboardPage<R, M extends DashboardModule>(
 }
 
 /** Fetch a distinct metric group for each currently authorized read destination. */
-export function renderDashboardOverview<R>(host: ModuleHost<R>, request: R) {
-  return renderDashboardPage(host, request, "overview", async ({ service, links, locale }) => {
-    const [metrics, modules] = await Promise.all([
-      service.metrics("overview"),
-      Promise.all(
-        links
-          .filter(({ module }) => module !== "overview")
-          .map(async ({ module, href, label }) => ({
-            href,
-            label,
-            metrics: await service.metrics(module),
-          })),
-      ),
-    ]);
-    return { content: <DashboardOverview metrics={metrics} modules={modules} locale={locale} /> };
-  });
+export function renderDashboardOverview<R>(host: ModuleHost<R>, request: R, ownerSettings = false) {
+  return renderDashboardPage(
+    host,
+    request,
+    "overview",
+    async ({ service, links, locale }) => {
+      const [metrics, modules] = await Promise.all([
+        service.metrics("overview"),
+        Promise.all(
+          links
+            .filter(({ module }) => module !== "overview")
+            .map(async ({ module, href, label }) => ({
+              href,
+              label,
+              metrics: await service.metrics(module),
+            })),
+        ),
+      ]);
+      return { content: <DashboardOverview metrics={metrics} modules={modules} locale={locale} /> };
+    },
+    ownerSettings,
+  );
 }
 
 /** Render existing operational workflows in the shared shell without a second
@@ -103,8 +119,9 @@ export function renderDashboardModule<R>(
   module: DashboardModule,
   dispatch: Dispatch,
   query: ModuleQuery = {},
+  ownerSettings = false,
 ) {
-  if (module === "overview") return renderDashboardOverview(host, request);
+  if (module === "overview") return renderDashboardOverview(host, request, ownerSettings);
   return renderModule(host, request, module, dispatch, query, ({ content, ...frame }) => (
     <DashboardShell {...frame}>{content}</DashboardShell>
   ));

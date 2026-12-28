@@ -253,7 +253,8 @@ async function setup(profile, index) {
   const session = cookie(accepted, "culina-session");
   assert.ok(!session.includes("synthetic_owner_token"));
   assert.equal((await get("/admin/overview", session + "forged")).status, 404);
-  return { ...entry, env, session, get, opConnection: env.MIGRATION_DATABASE_URL };
+  const second = cookie(await login("owner-code"), "culina-session");
+  return { ...entry, env, session, second, login, get, opConnection: env.MIGRATION_DATABASE_URL };
 }
 // Both contenders hid catalog and costing. Verify the running host, then restore
 // the original screen selection as the synthetic owner using only the runtime login.
@@ -262,7 +263,42 @@ async function checkLayout(item, storefront) {
     process.env.CULINA_CHROME || (process.env.GITHUB_ACTIONS === "true" ? "google-chrome" : "");
   if (!chrome) return;
   const url = item.env.APP_ORIGIN;
-  const paths = storefront ? ["", "menu", "schedule"] : ["admin/overview", "admin/production"];
+  if (!storefront) {
+    await browserCheck(
+      url,
+      ["admin/settings"],
+      async ({ call, evaluate }) => {
+        assert.ok(
+          await evaluate(
+            '!document.querySelector("form") && document.querySelector("h1").textContent==="Settings unavailable"',
+          ),
+        );
+        for (const type of ["rawKeyDown", "keyUp"])
+          await call("Input.dispatchKeyEvent", {
+            type,
+            key: "Tab",
+            code: "Tab",
+            windowsVirtualKeyCode: 9,
+          });
+        assert.ok(
+          await evaluate(
+            'document.activeElement.matches(".store-button:focus-visible") && document.activeElement.getBoundingClientRect().height>=44',
+          ),
+        );
+      },
+      { chrome, storefront: true },
+    );
+  }
+  const paths = storefront
+    ? ["", "menu", "schedule"]
+    : [
+        "admin/overview",
+        "admin/production",
+        "admin/settings",
+        "admin/settings?result=saved#feedback",
+        "admin/settings?result=conflict#feedback",
+        "admin/settings?result=last#feedback",
+      ];
   const prepare = async (call) => {
     const [name, value] = item.session.split("=");
     const cookie = await call("Network.setCookie", { url, name, value, httpOnly: true });
@@ -279,6 +315,32 @@ async function checkLayout(item, storefront) {
         links.every((link) => link.width >= 44 && link.height >= 44),
         target + " navigation touch targets",
       );
+      if (target.includes("/admin/settings")) {
+        assert.ok(
+          await evaluate(
+            'Array.from(document.querySelectorAll(".owner-settings button,.owner-settings select,.owner-settings .choice,.owner-settings a")).every(e=>e.getBoundingClientRect().height>=44)',
+          ),
+        );
+        if (target.includes("result=")) {
+          assert.ok(await evaluate('!!document.querySelector("#feedback")'));
+          return;
+        }
+        for (const type of ["rawKeyDown", "keyUp"])
+          await call("Input.dispatchKeyEvent", {
+            type,
+            key: "Tab",
+            code: "Tab",
+            windowsVirtualKeyCode: 9,
+          });
+        assert.ok(await evaluate('document.activeElement.matches(".culina-skip:focus-visible")'));
+        return;
+      }
+      if (target.endsWith("/admin/overview"))
+        assert.ok(
+          await evaluate(
+            `document.querySelector('.admin-top a[href="/admin/settings"]').getBoundingClientRect().height>=44`,
+          ),
+        );
       const hrefs = links.map((link) => link.path);
       if (storefront) {
         assert.deepEqual(hrefs, ["/", "/menu", "/schedule", "/admin"]);
@@ -359,6 +421,114 @@ async function checkHiddenStores(item, profile) {
   } finally {
     await client.end();
   }
+}
+
+async function checkOwners(item, other, profile, op) {
+  const path = "/admin/settings";
+  const url = item.env.APP_ORIGIN;
+  const post = (body, origin = url, session = item.session) =>
+    fetch(url + path + "/save", {
+      method: "POST",
+      redirect: "manual",
+      headers: { origin, cookie: session },
+      body,
+    });
+  for (const session of ["", other.session]) {
+    assert.equal((await item.get(path, session)).status, 404);
+    assert.equal((await post(new URLSearchParams(), url, session)).status, 403);
+  }
+  const overview = await (await item.get("/admin/overview", item.session)).text();
+  assert.ok(overview.includes('href="/admin/settings"'));
+  const html = await (await item.get(path, item.session)).text();
+  for (const secret of [
+    item.env.SESSION_KEY,
+    item.env.DATABASE_URL,
+    item.env.GITHUB_CLIENT_SECRET,
+    "synthetic_owner_token",
+  ])
+    assert.ok(!html.includes(secret));
+  const proof = html.match(/name="proof" value="([a-f0-9]{64})"/)?.[1];
+  assert.ok(proof, "profile form proof");
+  const body = new URLSearchParams({
+    kind: "profile",
+    revision: "3",
+    proof,
+    confirm: "yes",
+    name: "New " + profile.name,
+    description: "Fresh morning service",
+    timeZone: "UTC",
+    locale: "en-US",
+    accent: "#146452",
+    sidebar: "#173730",
+    email: "",
+    phone: "",
+    address: "",
+    businessType: "other",
+    preferredUnits: "metric",
+  });
+  assert.equal((await post(body, other.env.APP_ORIGIN)).status, 403);
+  body.set("role", "owner");
+  assert.match((await post(body)).headers.get("location"), /result=invalid/);
+  body.delete("role");
+  assert.match((await post(body)).headers.get("location"), /result=saved/);
+  assert.match((await post(body)).headers.get("location"), /result=conflict/);
+  for (const [route, session] of [
+    ["/", ""],
+    [path, item.second],
+    ["/admin/overview", item.second],
+  ])
+    assert.ok(
+      (await (await item.get(route, session)).text()).includes("New " + profile.name),
+      route,
+    );
+  const clients = [
+    new Client({ connectionString: item.env.DATABASE_URL }),
+    new Client({ connectionString: item.env.DATABASE_URL }),
+  ];
+  try {
+    await Promise.all(clients.map((c) => c.connect()));
+    const change = async (i, args) =>
+      (
+        await clients[i].query(
+          "SELECT culina_config.change_access($1,$2,$3,$4,$5,$6) AS result",
+          args,
+        )
+      ).rows[0].result;
+    const addProof = Array.from(html.matchAll(/name="proof" value="([a-f0-9]{64})"/g)).at(-1)?.[1];
+    assert.ok(addProof);
+    const add = new URLSearchParams({
+      kind: "add",
+      revision: "0",
+      proof: addProof,
+      confirm: "yes",
+      target: "999999",
+      targetRole: "owner",
+      status: "active",
+    });
+    assert.match((await post(add)).headers.get("location"), /result=saved/);
+    const invited = cookie(await item.login("outsider-code"), "culina-session");
+    assert.equal((await item.get(path, invited)).status, 200);
+    assert.match((await post(add)).headers.get("location"), /result=conflict/);
+    const results = await Promise.all([
+      change(0, [profile.owner, profile.owner, "manager", true, 1, false]),
+      change(1, ["999999", "999999", "owner", false, 1, false]),
+    ]);
+    assert.deepEqual(results.sort(), ["conflict", "saved"]);
+    const remaining = (
+      await op.query("SELECT github_id FROM manager_accounts WHERE active AND role='owner'")
+    ).rows;
+    assert.equal(remaining.length, 1);
+    const id = remaining[0].github_id;
+    const removed = id === profile.owner ? invited : item.second;
+    assert.equal((await item.get(path, removed)).status, 404);
+    assert.equal((await post(add, url, removed)).status, 403);
+    assert.equal(await change(0, [id, id, "employee", false, 2, false]), "last");
+    assert.equal(await change(0, [id, profile.owner, "owner", true, 2, false]), "saved");
+    assert.equal((await op.query("SELECT * FROM culina_config.access_audit")).rowCount, 3);
+  } finally {
+    await Promise.all(clients.map((c) => c.end()));
+  }
+  return post;
 }
 
 function installExport() {
@@ -494,6 +664,7 @@ try {
       console.log(
         "Hidden dependencies, isolated reactivation and all three audit revisions verified.",
       );
+      const postOwner = await checkOwners(item, installations[1 - i], profile, op);
       const image = Buffer.from([255, 216, 255, i, 255, 217]);
       await op.query("UPDATE recipe_cards SET photo=$1 WHERE id='sample-recipe'", [image]);
       const photo = "/admin/recipes/photo?id=sample-recipe";
@@ -520,6 +691,8 @@ try {
           role,
           profile.owner,
         ]);
+        assert.equal((await item.get("/admin/settings", item.session)).status, 404);
+        assert.equal((await postOwner(new URLSearchParams())).status, 403);
         for (const module of [
           "overview",
           "inventory",
@@ -533,6 +706,7 @@ try {
           assert.equal(page.status, visible.includes(module) ? 200 : 404, role + " " + module);
           const html = await page.text();
           assert.ok(!html.includes("Synthetic recipe for testing"));
+          assert.ok(!html.includes('href="/admin/settings"'));
           if (module === "overview")
             for (const link of [
               "overview",
@@ -556,6 +730,7 @@ try {
       ]);
       assert.equal((await item.get("/admin/overview", item.session)).status, 404);
       await readPhoto(item.session, 404);
+      assert.equal((await item.get("/admin/settings", item.second)).status, 404);
       assert.equal(
         (await item.get("/admin", item.session)).headers.get("location"),
         "/admin/sign-in",

@@ -89,3 +89,14 @@
   gap: 1rem;
   padding: 1rem;
 }
+.admin-top a[href="/admin/settings"] {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: inherit;
+  font-weight: 700;
+}
+.admin-top a[href="/admin/settings"]:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
