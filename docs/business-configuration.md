@@ -67,7 +67,9 @@ The [configuration service](../starter/lib/configuration.ts) locks the verified 
 
 After commit, the host clears its local installation cache and revalidates the admin layout, home, menu and schedule. `{ revision, refreshed: false }` means the edit committed but refresh failed. Refresh the affected paths separately. Workers retain their own connection pool and check the database revision on every access. Already running requests may finish on their original revision. The storefront uses the saved branding, description and time zone. Disabling catalog suppresses its public projection. The dashboard uses the saved module list with its existing role policy.
 
-After building the workspaces, run `node --test tests/business-settings.test.mjs tests/configuration.test.mjs tests/starter-deployment.test.mjs` from the repository root. See [database history](database.md#platform-configuration) and [verification](verification.md#persistent-application-checks).
+The [module registry](module-registry.md) maps each ID to its route, service, commands and required storage. Selecting production alone alongside overview keeps costing and catalog out of navigation while retaining their backing stores.
+
+After building the workspaces, run `node --test tests/business-settings.test.mjs tests/configuration.test.mjs tests/module-registry.test.mjs tests/starter-deployment.test.mjs` from the repository root. See [database history](database.md#platform-configuration) and [verification](verification.md#persistent-application-checks).
 
 ## Shared dashboard configuration
 

@@ -26,6 +26,26 @@ console.log(admin.allows("owner", "inventory", "write")); // true
 console.log(admin.allows("owner", "recipes", "write")); // false
 ```
 
+## Module registry
+
+The browser-safe `@sabersams/culina-admin/registry` entry exports immutable `moduleIds` and `moduleRegistry`, the `isModule` and `isExtension` guards and the helpers below. It also exports the `DashboardModule`, `DashboardExtension` and `ModuleCommand` types. See the [service and command map](../../docs/module-registry.md). Metadata alone grants no access.
+
+```js
+import {
+  enabledModules,
+  moduleForCommand,
+  modulePath,
+  moduleStores,
+} from "@sabersams/culina-admin/registry";
+
+const screens = enabledModules(["overview", "production"]);
+console.log(modulePath("production")); // /admin/production
+console.log(moduleForCommand("batch")); // production
+console.log(moduleStores(screens).join(", ")); // catalog, costing, production
+```
+
+`enabledModules` throws on unknown or duplicate IDs and requires overview. It preserves the supplied order. `modulePath` accepts an optional second argument for a canonical internal base path. `moduleForCommand` returns `undefined` for unknown commands. `moduleStores` omits the always-required core and leaves the screen selection unchanged.
+
 ## Dashboard integration
 
 Keep the existing configureAdmin API for built-in policies. To opt into the full dashboard, implement DashboardHost with a services object keyed by module. Provide a service object or function for overview and every enabled module, even when a service only supplies display data. The host defines their domain methods. See the [typed consumer](../../tests/fixtures/dashboard-contract.mts).

@@ -6,6 +6,23 @@ import {
   type DashboardModule,
 } from "@sabersams/culina-admin";
 
+import {
+  moduleRegistry,
+  modulePath,
+  moduleForCommand,
+  type ModuleCommand,
+} from "@sabersams/culina-admin/registry";
+
+const registered: DashboardModule | undefined = moduleForCommand("receive");
+const command: ModuleCommand = moduleRegistry.production.commands[0];
+modulePath("recipes", "/kitchen");
+// @ts-expect-error Planned features cannot provide routes.
+modulePath("payroll");
+// @ts-expect-error Commands are restricted to implemented operations.
+const unknownCommand: ModuleCommand = "clockIn";
+// @ts-expect-error A consumer cannot mutate the registry.
+moduleRegistry.inventory.commands.push("clockIn");
+
 const config = {
   admin: {
     name: "Sample",
