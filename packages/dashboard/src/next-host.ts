@@ -1,5 +1,6 @@
 /** App Router host boundary; no framework runtime dependency and no session
  * implementation. Configure one instance per trusted installation/deployment. */
+import { validDay } from "@sabersams/culina-costing";
 import { withDashboard } from "@sabersams/culina-admin";
 import { isModule } from "@sabersams/culina-admin/registry";
 import {
@@ -87,6 +88,8 @@ function queryValues(module: string, input: unknown): ModuleQuery | null {
       !fields.includes(key) ||
       (key === "view" && !views.includes(value)) ||
       typeof value !== "string" ||
+      (key === "day" && !validDay(value)) ||
+      (key === "runs" && !/^[1-9]\d{0,5}$/.test(value)) ||
       !value.trim() ||
       value.length > 255 ||
       hasControl(value)
@@ -94,6 +97,12 @@ function queryValues(module: string, input: unknown): ModuleQuery | null {
       return null;
     result[key] = value;
   }
+  if (
+    result.id &&
+    ((module === "inventory" && result.view !== "counts") ||
+      (module === "purchasing" && result.view === "suppliers"))
+  )
+    return null;
   return result;
 }
 

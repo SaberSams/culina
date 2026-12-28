@@ -273,7 +273,22 @@ test("forged fields, hidden services and invalid direct requests stop before pro
     assert.equal((await host.action("recipe", input("recipe", { body: change }))).ok, false);
   for (const query of ["id=x&id=y", "id=x&v=invalid", "v=1", "id=x&v=1&v=2"])
     assert.equal((await host.photo(new URLSearchParams(query))).status, 404);
-  assert.equal(await host.page("inventory", { view: "catalog" }, host.action), null);
+  for (const [module, query] of [
+    ["inventory", { view: "catalog" }],
+    ["inventory", { id: "ignored" }],
+    ["purchasing", { view: "suppliers", id: "ignored" }],
+    ["costing", { day: "2026-02-30" }],
+    ["costing", { runs: "0" }],
+    [
+      "costing",
+      {
+        get id() {
+          assert.fail("read untrusted accessor");
+        },
+      },
+    ],
+  ])
+    assert.equal(await host.page(module, query, host.action), null);
   assert.equal(await host.page("constructor", {}, host.action), null);
   assert.equal((await host.action("constructor", new FormData())).ok, false);
   assert.deepEqual(state.calls, []);

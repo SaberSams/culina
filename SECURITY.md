@@ -20,6 +20,12 @@ The general auth library recognizes GitHub and Google subjects; kitchen persiste
 
 Keep the operator login, initial owner ID and seed controls outside the application environment. Do not commit local settings, use production databases for testing or trust a production domain variable as evidence of a production deployment. Give each installation its own restricted database role, OAuth registration, canonical origin and session key. The application uses PostgreSQL membership to establish access. Signing in alone cannot create an owner.
 
+## Request isolation
+
+The starter binds encrypted OAuth state and sessions to the configured origin, GitHub application, database host and database name. It rechecks the provider subject and reads the current active account from that installation. A mismatched subject fails even on reads. A role change, revocation or settings edit applies to subsequent requests. Do not cache personalized responses, photos or storefront projections. Previously delivered data cannot be recalled.
+
+Reject submitted authority fields and unknown command inputs before loading records or invoking a mutation. The [request policy](docs/module-registry.md#request-policy) filters navigation, metrics and client props. Keep transactional owner and resource checks even after the route has authorized a request.
+
 ## Role policy
 
 | Role     | Overview | Inventory  | Recipes    | Purchasing |

@@ -1,6 +1,5 @@
 import "server-only";
 import { isDeepStrictEqual } from "node:util";
-
 import { checkInstallation } from "@sabersams/culina-db/installation";
 import { databaseUrl, publicConfig } from "./config.ts";
 import { readConfiguration } from "./configuration.ts";

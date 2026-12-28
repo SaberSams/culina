@@ -11,6 +11,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "pg";
 import { dedicatedClient } from "@sabersams/culina-db";
 import { initialize, initializeModules, provision } from "@sabersams/culina-db/migrations";
+import { browserCheck } from "../reference/browser.mjs";
 import { exportStarter } from "./create-starter.mjs";
 
 const port = Number(process.env.CULINA_CI_PORT);
@@ -256,6 +257,63 @@ async function setup(profile, index) {
 }
 // Both contenders hid catalog and costing. Verify the running host, then restore
 // the original screen selection as the synthetic owner using only the runtime login.
+async function checkLayout(item, storefront) {
+  const chrome =
+    process.env.CULINA_CHROME || (process.env.GITHUB_ACTIONS === "true" ? "google-chrome" : "");
+  if (!chrome) return;
+  const url = item.env.APP_ORIGIN;
+  const paths = storefront ? ["", "menu", "schedule"] : ["admin/overview", "admin/production"];
+  const prepare = async (call) => {
+    const [name, value] = item.session.split("=");
+    const cookie = await call("Network.setCookie", { url, name, value, httpOnly: true });
+    assert.ok(cookie.success);
+  };
+  await browserCheck(
+    url,
+    paths,
+    async ({ call, evaluate, target }) => {
+      const links = await evaluate(
+        '[...document.querySelectorAll(".store-nav a, .culina-navigation a")].map(a=>({path:a.pathname,width:a.getBoundingClientRect().width,height:a.getBoundingClientRect().height}))',
+      );
+      assert.ok(
+        links.every((link) => link.width >= 44 && link.height >= 44),
+        target + " navigation touch targets",
+      );
+      const hrefs = links.map((link) => link.path);
+      if (storefront) {
+        assert.deepEqual(hrefs, ["/", "/menu", "/schedule", "/admin"]);
+      } else {
+        assert.ok(hrefs.includes("/admin/production") && hrefs.includes("/admin/overview"));
+        assert.ok(
+          hrefs.every((path) =>
+            ["/admin/overview", "/admin/recipes", "/admin/production"].includes(path),
+          ),
+        );
+        assert.equal(
+          await evaluate('document.querySelector(".culina-navigation [aria-current=page]").href'),
+          target,
+        );
+      }
+      for (const type of ["rawKeyDown", "keyUp"])
+        await call("Input.dispatchKeyEvent", {
+          type,
+          key: "Tab",
+          code: "Tab",
+          windowsVirtualKeyCode: 9,
+        });
+      assert.ok(
+        await evaluate(
+          storefront
+            ? 'document.activeElement.matches(".store-brand:focus-visible")'
+            : 'document.activeElement.matches(".culina-skip:focus-visible")',
+        ),
+        target + " keyboard focus",
+      );
+    },
+    { chrome, storefront, prepare: storefront ? undefined : prepare },
+  );
+}
+
 async function checkHiddenStores(item, profile) {
   for (const path of ["/admin/catalog", "/admin/costing", "/admin/inventory"]) {
     assert.equal((await item.get(path, item.session)).status, 404, path);
@@ -264,9 +322,12 @@ async function checkHiddenStores(item, profile) {
   assert.equal(production.status, 200);
   const html = await production.text();
   assert.ok(html.includes(profile.product) && html.includes(profile.market));
+  const home = await item.get("/");
+  assert.equal(home.status, 200);
+  assert.doesNotMatch(await home.text(), /href="\/(menu|schedule)"/);
   for (const path of ["/menu", "/schedule"]) {
     const response = await item.get(path);
-    assert.equal(response.status, 200);
+    assert.equal(response.status, 404);
     const page = await response.text();
     assert.ok(!page.includes(profile.product) && !page.includes(profile.market), path);
   }
@@ -370,7 +431,9 @@ try {
     const item = installations[i],
       profile = profiles[i],
       other = profiles[1 - i];
+    if (i === 0) await checkLayout(item, false);
     await checkHiddenStores(item, profile);
+    if (i === 0) await checkLayout(item, true);
     if (i === 0)
       assert.equal(
         (await installations[1].get("/admin/catalog", installations[1].session)).status,
@@ -397,9 +460,8 @@ try {
         !html.includes(other.name) && !html.includes(other.product) && !html.includes(other.market),
         "Cross-installation content",
       );
-      if (path.startsWith("/admin"))
-        assert.match(response.headers.get("cache-control"), /no-store|private/);
-      else
+      assert.match(response.headers.get("cache-control"), /no-store/);
+      if (!path.startsWith("/admin"))
         assert.ok(
           !html.includes("Synthetic recipe for testing"),
           "Private recipe leaked in public projection",
@@ -432,10 +494,72 @@ try {
       console.log(
         "Hidden dependencies, isolated reactivation and all three audit revisions verified.",
       );
+      const image = Buffer.from([255, 216, 255, i, 255, 217]);
+      await op.query("UPDATE recipe_cards SET photo=$1 WHERE id='sample-recipe'", [image]);
+      const photo = "/admin/recipes/photo?id=sample-recipe";
+      async function readPhoto(session, status, query = "") {
+        const response = await item.get(photo + query, session);
+        assert.equal(response.status, status);
+        assert.match(response.headers.get("cache-control"), /private, no-store/);
+        assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+        assert.deepEqual(
+          Buffer.from(await response.arrayBuffer()),
+          status === 200 ? image : Buffer.alloc(0),
+        );
+      }
+      await readPhoto(item.session, 200, "&v=1");
+      await readPhoto(installations[1 - i].session, 404);
+      await readPhoto(item.session, 404, "&id=sample-recipe");
+      await readPhoto(item.session, 404, "&role=owner");
+      assert.equal((await item.get("/admin/recipes?installation=B", item.session)).status, 404);
+      for (const [role, visible] of [
+        ["manager", ["overview", "inventory", "purchasing", "recipes"]],
+        ["employee", ["overview", "recipes"]],
+      ]) {
+        await op.query("UPDATE manager_accounts SET role=$1 WHERE github_id=$2", [
+          role,
+          profile.owner,
+        ]);
+        for (const module of [
+          "overview",
+          "inventory",
+          "purchasing",
+          "recipes",
+          "catalog",
+          "costing",
+          "production",
+        ]) {
+          const page = await item.get("/admin/" + module, item.session);
+          assert.equal(page.status, visible.includes(module) ? 200 : 404, role + " " + module);
+          const html = await page.text();
+          assert.ok(!html.includes("Synthetic recipe for testing"));
+          if (module === "overview")
+            for (const link of [
+              "overview",
+              "inventory",
+              "purchasing",
+              "recipes",
+              "catalog",
+              "costing",
+              "production",
+            ])
+              assert.equal(
+                html.includes('href="/admin/' + link + '"'),
+                visible.includes(link),
+                role + " " + link,
+              );
+        }
+        await readPhoto(item.session, 200);
+      }
       await op.query("UPDATE manager_accounts SET active=false WHERE github_id=$1", [
         profile.owner,
       ]);
       assert.equal((await item.get("/admin/overview", item.session)).status, 404);
+      await readPhoto(item.session, 404);
+      assert.equal(
+        (await item.get("/admin", item.session)).headers.get("location"),
+        "/admin/sign-in",
+      );
     } finally {
       await op.end();
     }
