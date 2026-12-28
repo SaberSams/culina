@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-async function until(read, description) {
-  for (let i = 0; i < 100; i++) {
+async function until(read, description, attempts = 100) {
+  for (let i = 0; i < attempts; i++) {
     const result = await read();
     if (result) return result;
     await delay(100);
@@ -21,6 +21,8 @@ export async function browserCheck(url, paths, inspect) {
     [
       "--headless",
       "--disable-dev-shm-usage",
+      "--disable-background-networking",
+      "--disable-component-update",
       "--no-first-run",
       "--no-default-browser-check",
       "--remote-debugging-port=0",
@@ -28,22 +30,37 @@ export async function browserCheck(url, paths, inspect) {
       "--user-data-dir=" + dir,
       "about:blank",
     ],
-    { stdio: "ignore" },
+    { stdio: ["ignore", "ignore", "pipe"] },
   );
+  // Capture only startup diagnostics, before visiting any application URL.
+  let diagnostics = "";
+  const capture = (chunk) => {
+    diagnostics = (diagnostics + chunk).slice(-2000);
+  };
+  browser.stderr.on("data", capture);
   let startupError;
   browser.once("error", (err) => {
     startupError = err;
   });
   let socket;
   try {
-    const port = await until(async () => {
-      if (startupError) throw startupError;
-      if (browser.exitCode !== null) throw Error("Chromium exited early");
-      return readFile(join(dir, "DevToolsActivePort"), "utf8").then(
-        (s) => s.split("\n")[0],
-        () => null,
-      );
-    }, "Chromium startup");
+    const port = await until(
+      async () => {
+        if (startupError) throw startupError;
+        if (browser.exitCode !== null || browser.signalCode)
+          throw Error("Chromium exited early with " + (browser.signalCode ?? browser.exitCode));
+        return readFile(join(dir, "DevToolsActivePort"), "utf8").then(
+          (s) => s.split("\n")[0],
+          () => null,
+        );
+      },
+      "Chromium startup",
+      300,
+    ).catch((error) => {
+      if (diagnostics) console.error(diagnostics.trim());
+      throw error;
+    });
+    browser.stderr.off("data", capture);
     const pages = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
     socket = new WebSocket(pages.find((p) => p.type === "page").webSocketDebuggerUrl);
     await new Promise((resolve, reject) => {

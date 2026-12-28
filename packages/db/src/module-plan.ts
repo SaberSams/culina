@@ -26,6 +26,12 @@ const coreRelations = [
 ];
 const stores = ["catalog", "costing", "production"] as const;
 export type Store = (typeof stores)[number];
+// SQL prerequisites in migration order. The database package also runs without the dashboard.
+const prerequisites: Record<Store, readonly Store[]> = {
+  catalog: [],
+  costing: [],
+  production: ["catalog", "costing"],
+};
 export type Installation = {
   locationId: string;
   schema?: string;
@@ -41,12 +47,23 @@ export function installationPlan(config: Installation) {
     typeof locationId !== "string" ||
     !/^[a-z][a-z0-9_-]{0,62}$/.test(locationId) ||
     !Array.isArray(modules) ||
+    modules.length > supported.length ||
     new Set(modules).size !== modules.length ||
     !modules.includes("overview") ||
-    modules.some((m) => !supported.includes(m))
+    [...modules].some((m) => !supported.includes(m))
   )
     throw Error("Invalid installation settings");
-  const required = stores.filter((m) => modules.includes(m) || modules.includes("production"));
+  // Walk backwards so each store can require earlier stores transitively.
+  const needed = new Set(modules);
+  for (const store of [...stores].reverse()) {
+    if (!needed.has(store)) continue;
+    for (const dependency of prerequisites[store]) {
+      if (!stores.includes(dependency) || stores.indexOf(dependency) >= stores.indexOf(store))
+        throw Error("Invalid module migration order");
+      needed.add(dependency);
+    }
+  }
+  const required = stores.filter((store) => needed.has(store));
   if (
     (required.length || schema !== undefined) &&
     (typeof schema !== "string" ||
@@ -102,7 +119,9 @@ export async function installedVersions(session: Reader, schema: string) {
       throw Error("Unexpected module migration history");
     versions[key]++;
   }
-  if (versions.production && (!versions.catalog || !versions.costing))
-    throw Error("Missing production storage dependency");
+  for (const store of stores) {
+    if (versions[store] && prerequisites[store].some((dependency) => !versions[dependency]))
+      throw Error("Missing " + store + " storage dependency");
+  }
   return versions;
 }

@@ -10,11 +10,17 @@ import {
   moduleRegistry,
   modulePath,
   moduleForCommand,
+  resolveModuleDependencies,
+  type DashboardExtension,
   type ModuleCommand,
 } from "@sabersams/culina-admin/registry";
 
 const registered: DashboardModule | undefined = moduleForCommand("receive");
 const command: ModuleCommand = moduleRegistry.production.commands[0];
+const dependencies = resolveModuleDependencies(Object.entries(moduleRegistry));
+const required: readonly DashboardExtension[] = dependencies.production;
+// @ts-expect-error Resolved stores cannot be mutated.
+dependencies.catalog.push("costing");
 modulePath("recipes", "/kitchen");
 // @ts-expect-error Planned features cannot provide routes.
 modulePath("payroll");

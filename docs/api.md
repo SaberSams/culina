@@ -23,7 +23,7 @@ The private [dashboard workspace](../packages/dashboard/README.md) provides an u
 
 ## Identity and administration
 
-The [admin registry entry](../packages/admin/README.md#module-registry) exposes static metadata, selection validation, route generation, command ownership and required stores. See the [module map](module-registry.md) for the services and server checks behind each screen.
+The [admin registry entry](../packages/admin/README.md#module-registry) exposes static metadata, selection validation, route generation and command ownership. `resolveModuleDependencies(entries)` checks a complete set of descriptors and returns each screen's ordered storage requirements. `moduleStores(selection)` combines the selected requirements without changing activation. See the [module map](module-registry.md) for the services and server checks behind each screen.
 
 - `identity(provider, subject)` returns an immutable identity or null for invalid claims. GitHub subjects must be positive decimal strings; Google subjects are nonempty strings without whitespace.
 - `resolvePrincipal(provider, subject, lookup)` returns a promise of an immutable principal or null. Lookup receives the validated identity; rejected lookups propagate. The caller denies access on rejection.

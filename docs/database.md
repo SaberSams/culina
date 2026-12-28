@@ -28,6 +28,8 @@ The platform owns the [configuration migration](../starter/scripts/migrations/00
 
 Deferred foreign keys let the writer advance the pointer, update activation and append the snapshot in one transaction. A read checks the ledger and latest revision in one statement. No migration runs at build time or in the request path. Runtime grants allow reading the ledger and current state, updating only the pointer and activation columns, and inserting audit revision, actor and snapshot. Protect the login and restrict access to snapshots and backups, which can contain historical contact details.
 
+Activation reads check the full row count and every revision before comparing flags against the saved screen IDs. Disabling a screen retains its row, settings, tables, permissions and historical references. Re-enabling follows the same owner check and revision protocol. Existing application permissions and publication rules still apply.
+
 For a previously adopted installation, verify the original core and module history through its trusted adapter first. In an operator transaction call `migrateConfiguration(tx, { kind: "upgrade", importSettings: true })` once with the reviewed legacy preferences. Use `importSettings: false` on subsequent upgrades. Apply the restricted configuration grants shown in `installPlatform` through the original grant manager. Verify startup with the runtime role. Never rerun fresh provisioning to convert adoption lineage. Follow the [platform recovery procedure](platform.md#update-and-recovery).
 
 ## Database integrity and identifiers
@@ -53,6 +55,8 @@ Use the [database installation guide](../packages/db/README.md#managed-module-st
 - Catalog rows use UUIDs, JSON drafts, an owner reference and a revision beginning at one. Saving clears visibility and approval. Approval must be present exactly when visible.
 - Price records reference a core ingredient and recorder. Quantities must be positive with at most six decimal places. Dollar totals allow zero and at most two decimal places. An identity sequence resolves same-day ordering.
 - Production plans reference market and product listings and retain frozen estimates. Packing records the actual yield. Closing records the result. Cancellation retains the original plan. The database checks state and audit field consistency. The production adapter enforces allowed transitions.
+
+The [startup probes](../packages/db/src/installation.ts) verify the ledger, column access and PostgreSQL types of required stores, including hidden dependencies. A false join returns type information even for empty tables. These reads leave data untouched. Full structure and grant checks remain operator responsibilities.
 
 On re-entry the operator verifies history and replays the installed module set in a disposable comparison schema. Unknown histories, checksum mismatches or structural drift abort the entire optional upgrade. The operator needs database CREATE and access to core references. Module grants are deployment-specific and excluded from this structural comparison. Core verification continues to compare ACLs. Keep core grants consistent with the baseline and rehearse permission changes on a disposable copy.
 

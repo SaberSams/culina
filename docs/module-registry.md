@@ -20,10 +20,22 @@ The [settings parser](../starter/lib/business-settings.ts) and [dashboard builde
 
 The registry describes the upper bound on access. Each request still needs a verified identity, an active account in the installation, an allowed role and an enabled screen. The `area` policy delegates to [the built-in role rules](../packages/auth/src/index.ts). Owners and managers can read all four built-in areas. Employees can read overview and recipes. Only owners can write, and overview is read-only. The three extensions require an owner and a positive installation decision for each operation. [Command dispatch](../packages/ui/src/module-actions.ts) resolves the target from the command and checks read access, write access and a matching GitHub actor. Keep services, credentials and unfiltered navigation on the server.
 
+## Screens and backing stores
+
+The registry resolves dependencies recursively before an installation selects screens. Every registered key must have one descriptor with the matching store and initializer. A missing or unknown target, repeated ID, repeated edge or cycle rejects the graph, including unreachable branches. Shared prerequisites appear once, before their dependents.
+
+| Enabled screens | Additional stores | Owner operations | Public listings |
+| --- | --- | --- | --- |
+| Overview | None | Read overview | None |
+| Overview and production | Catalog, costing, production | Read overview and plan or update batches | None |
+| Overview and catalog | Catalog | Read overview and manage products and markets | Approved, eligible listings only |
+
+For example, a mobile kitchen can keep planning batches for an existing market while its menu and schedule are hidden. Only the production adapter can use the linked market, product and pricing data through that screen. A direct catalog request remains denied. Restoring the catalog screen can make previously approved listings public again. Withdraw an approval separately if it should stay private.
+
 ## Storage and upgrades
 
 The operator runs `initialize` for core storage, which includes inventory, purchasing and recipes. `moduleStores` lists additional stores. Production needs catalog and costing storage even if both screens are hidden. This requirement grants no screen, command or public access. The [operator](../starter/scripts/configuration.ts) continues to provision all three additional stores with `initializeModules`, preserving disabled modules and their data.
 
-The [application plan](../starter/lib/configuration.ts) checks the registry against the independent [database planner](../packages/db/src/module-plan.ts). Disagreement fails closed. Startup uses read-only checks. Importing the registry cannot run an installer.
+The [application plan](../starter/lib/configuration.ts) checks the registry against the independent [database planner](../packages/db/src/module-plan.ts). Disagreement fails closed. The database package knows the order required by its SQL and can run independently of admin. Startup uses read-only checks. Importing the registry cannot run an installer.
 
 This change requires no migration, settings conversion or new dependency. Build admin, UI, dashboard and the host from the same revision. Older admin archives lack the registry export. To roll back, restore the previous coordinated build and keep the database and configuration intact.

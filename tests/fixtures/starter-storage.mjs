@@ -74,11 +74,16 @@ try {
       refreshed++;
     },
   };
+  const selections = [
+    ["overview", "production"],
+    ["overview", "production", "recipes"],
+  ];
   const results = await Promise.allSettled(
-    ["First", "Second"].map((description) =>
+    ["First", "Second"].map((description, index) =>
       editConfiguration(edit, current.revision, {
         ...current.settings,
         name: "Updated " + current.settings.name,
+        enabledModules: selections[index],
         website: { description },
       }),
     ),
@@ -94,6 +99,17 @@ try {
   assert.equal(latest.pool, pool);
   assert.equal(latest.config.description, ["First", "Second"][winner]);
   assert.equal(latest.config.name, "Updated " + instance.config.name);
+  assert.deepEqual(latest.config.plan.modules, selections[winner]);
+  assert.deepEqual(await latest.publicView(), { products: [], markets: [] });
+  const { markets, choices } = await latest.services.production.options();
+  assert.equal(markets.length, 1);
+  assert.equal(choices.length, 1);
+  assert.deepEqual(
+    await run(
+      "SELECT snapshot->'enabledModules' AS modules FROM culina_config.configuration_audit WHERE revision=2",
+    ),
+    [{ modules: selections[winner] }],
+  );
   console.log("Concurrent configuration edits committed exactly one audited revision.");
 } finally {
   await pool.end();

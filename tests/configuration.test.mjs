@@ -3,11 +3,13 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { initialize, initializeModules, provision } from "@sabersams/culina-db/migrations";
+import { checkInstallation } from "@sabersams/culina-db/installation";
 import { installPlatform, migrateConfiguration } from "../starter/scripts/configuration.ts";
 import {
   ConfigurationConflict,
   editConfiguration,
   readConfiguration,
+  storagePlan,
 } from "../starter/lib/configuration.ts";
 
 const runtime = "config_runtime";
@@ -113,6 +115,7 @@ async function operationalState(db) {
       "operations.culina_modules",
       "operations.listings",
       "operations.ingredient_prices",
+      "operations.production",
     ].map((table) => rows(db, "SELECT * FROM " + table + " ORDER BY 1")),
   );
 }
@@ -134,7 +137,11 @@ test("pre-settings installation requires explicit import, rolls back interruptio
       VALUES ('flour','mill','101','receive',20,20,'Opening stock');
     INSERT INTO recipe_cards(id,body) VALUES ('batch','{"name":"Batch","category":"Breads","lines":[{"amount":"20 g"}]}');
     INSERT INTO operations.listings(id,kind,draft,approval,visible,updated_by)
-      VALUES (gen_random_uuid(),'market','{"name":"Market"}','{"reviewed":true}',true,'101');
+      VALUES (gen_random_uuid(),'market','{"name":"Market"}','{"reviewed":true}',true,'101'),
+             (gen_random_uuid(),'product','{"product":{"recipeId":"batch"}}',NULL,false,'101');
+    INSERT INTO operations.production(id,market_id,product_id,plan,state,completed_by,completed_at,created_by)
+      SELECT gen_random_uuid(),m.id,p.id,'{"costing":{"cents":65}}','cancelled','101',now(),'101'
+      FROM operations.listings m,operations.listings p WHERE m.kind='market' AND p.kind='product';
     INSERT INTO operations.ingredient_prices(id,ingredient_id,effective,quantity,unit,dollars,source,recorded_by)
       VALUES (gen_random_uuid(),'flour','2031-03-01',1,'kg',3.25,'Invoice','101');`);
   const before = await operationalState(db);
@@ -167,6 +174,77 @@ test("pre-settings installation requires explicit import, rolls back interruptio
   assert.deepEqual(await readConfiguration(db), { revision: 2, settings: next });
   assert.deepEqual(await audit(db), history);
   assert.deepEqual(await operationalState(db), before);
+
+  const hidden = { ...next, enabledModules: ["overview", "production"] };
+  const restored = { ...next, enabledModules: settings.enabledModules };
+  const refreshed = [];
+  const adapter = editor(db, owner, async () => refreshed.push(await readConfiguration(db)));
+  await db.exec("SET ROLE config_runtime");
+  await editConfiguration(adapter, 2, hidden);
+  assert.deepEqual(
+    await rows(
+      db,
+      "SELECT module FROM culina_config.module_activation WHERE enabled ORDER BY module",
+    ),
+    [{ module: "overview" }, { module: "production" }],
+  );
+  await checkInstallation(db, storagePlan(hidden));
+  await assert.rejects(editConfiguration(adapter, 2, restored), ConfigurationConflict);
+  await editConfiguration(adapter, 3, restored);
+  await db.exec("RESET ROLE");
+  assert.deepEqual(refreshed, [
+    { revision: 3, settings: hidden },
+    { revision: 4, settings: restored },
+  ]);
+  assert.deepEqual(
+    (await audit(db)).map((row) => row.snapshot),
+    [settings, next, hidden, restored],
+  );
+  assert.deepEqual(await operationalState(db), before);
+});
+
+test("edits reject incompatible current and proposed stores, including hidden dependencies", async (t) => {
+  preferences(t);
+  const db = await database(t);
+  await installPlatform(db, runtime, init);
+  const { settings } = await readConfiguration(db);
+  const minimal = { ...settings, enabledModules: ["overview"] };
+  const production = { ...settings, enabledModules: ["overview", "production"] };
+  let refreshes = 0;
+  const edit = editor(db, owner, () => refreshes++);
+  const original = await audit(db);
+  // An edit cannot hide a broken store, even if the proposed profile needs only core.
+  await db.exec("ALTER TABLE operations.ingredient_prices RENAME COLUMN source TO missing");
+  await assert.rejects(editConfiguration(edit, 1, minimal), /source/);
+  assert.deepEqual(await audit(db), original);
+  assert.equal(refreshes, 0);
+  await db.exec("ALTER TABLE operations.ingredient_prices RENAME COLUMN missing TO source");
+  await editConfiguration(edit, 1, minimal);
+  const before = await audit(db);
+  for (const [damage, error] of [
+    ["DELETE FROM operations.culina_modules WHERE module='catalog'", /dependency/],
+    ["DELETE FROM operations.culina_modules WHERE module='costing'", /dependency/],
+    ["DELETE FROM operations.culina_modules WHERE module='production'", /Missing module/],
+    ["UPDATE operations.culina_modules SET checksum='bad' WHERE module='costing'", /history/],
+    [
+      "ALTER TABLE operations.listings ALTER COLUMN updated_at TYPE text USING updated_at::text",
+      /Incompatible/,
+    ],
+    ["ALTER TABLE operations.ingredient_prices DROP COLUMN source", /source/],
+    ["ALTER TABLE operations.production DROP COLUMN plan", /plan/],
+    ["ALTER SCHEMA operations RENAME TO unavailable", /does not exist/],
+  ]) {
+    await db.transaction(async (tx) => {
+      await tx.exec(damage);
+      await tx.exec("SET LOCAL ROLE config_runtime");
+      const scoped = { transaction: (work) => work(tx) };
+      await assert.rejects(editConfiguration({ ...edit, db: scoped }, 2, production), error);
+      await tx.rollback();
+    });
+    assert.equal(refreshes, 1);
+    assert.deepEqual(await readConfiguration(db), { revision: 2, settings: minimal });
+    assert.deepEqual(await audit(db), before);
+  }
 });
 
 test("configuration migration composes with the original adoption path without provisioning", async (t) => {
@@ -282,6 +360,19 @@ test("failures roll back head, activation and audit together, refresh runs only 
       DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_commit()`);
   await assert.rejects(editConfiguration(editor(db, owner, refresh), 1, next), /commit failed/);
   await db.exec("DROP TRIGGER reject_edit ON culina_config.configuration_audit");
+  // A broken activation writer must be detected before the audit and head can commit.
+  await db.exec(`CREATE FUNCTION wrong_flag() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN NEW.enabled := true; RETURN NEW; END $$;
+    CREATE TRIGGER wrong_flag BEFORE UPDATE ON culina_config.module_activation
+      FOR EACH ROW WHEN (NEW.module='catalog') EXECUTE FUNCTION wrong_flag()`);
+  await assert.rejects(editConfiguration(editor(db, owner, refresh), 1, next), /activation/);
+  await db.exec("DROP TRIGGER wrong_flag ON culina_config.module_activation");
+  await db.exec(`CREATE FUNCTION wrong_snapshot() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN NEW.snapshot := NEW.snapshot || '{"name":"Unexpected"}'; RETURN NEW; END $$;
+    CREATE TRIGGER wrong_snapshot BEFORE INSERT ON culina_config.configuration_audit
+      FOR EACH ROW EXECUTE FUNCTION wrong_snapshot()`);
+  await assert.rejects(editConfiguration(editor(db, owner, refresh), 1, next), /snapshot/);
+  await db.exec("DROP TRIGGER wrong_snapshot ON culina_config.configuration_audit");
   assert.deepEqual(changes, []);
   assert.deepEqual(await readConfiguration(db), initial);
   assert.deepEqual(await audit(db), before);
@@ -301,8 +392,13 @@ test("corruption and incompatible history block reads, edits and operator retrie
   for (const mutation of [
     "UPDATE culina_config.schema_migrations SET checksum='bad'",
     "DELETE FROM culina_config.module_activation WHERE module='recipes'",
+    "INSERT INTO culina_config.module_activation VALUES ('unregistered',false,2)",
+    "UPDATE culina_config.module_activation SET revision=2 WHERE module='production'",
+    "ALTER TABLE culina_config.module_activation DROP CONSTRAINT module_activation_pkey; INSERT INTO culina_config.module_activation VALUES ('catalog',true,1)",
     "UPDATE culina_config.module_activation SET enabled=false WHERE module='recipes'",
     "UPDATE culina_config.configuration_audit SET snapshot=snapshot-'name'",
+    "UPDATE culina_config.configuration_audit SET snapshot=snapshot-'enabledModules'",
+    `UPDATE culina_config.configuration_audit SET snapshot=snapshot||'{"enabledModules":["overview","production","production"]}'`,
     "UPDATE culina_config.configuration_audit SET snapshot=snapshot||'{\"schemaVersion\":2}'",
     "UPDATE culina_config.configuration_audit SET snapshot=snapshot||'{\"schemaVersion\":0}'",
     'UPDATE culina_config.configuration_audit SET snapshot=snapshot||\'{"currency":"EUR"}\'',

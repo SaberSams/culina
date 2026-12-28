@@ -10,6 +10,7 @@ import {
   modulePath,
   moduleRegistry,
   moduleStores,
+  resolveModuleDependencies,
 } from "@sabersams/culina-admin/registry";
 import { configureBusinessDashboard, submitModule } from "@sabersams/culina-dashboard/server";
 import { installationPlan } from "@sabersams/culina-db/installation";
@@ -173,6 +174,88 @@ test("all 64 screen selections agree with navigation, adapter validation and the
   assert.deepEqual(moduleStores(production), ["catalog", "costing", "production"]);
   assert.deepEqual(compose(production).modules, production);
   assert.deepEqual(moduleStores(["overview", "purchasing", "recipes"]), []);
+});
+
+test("dependency resolution checks every descriptor and orders shared transitive stores once", () => {
+  const entries = Object.entries(moduleRegistry);
+  const graph = (changes) =>
+    entries.map(([id, descriptor]) => [id, { ...descriptor, ...changes[id] }]);
+  const resolved = resolveModuleDependencies(
+    graph({
+      costing: { dependencies: ["catalog"] },
+      production: { dependencies: ["costing"] },
+      inventory: { dependencies: ["production", "catalog"] },
+    }),
+  );
+  assert.deepEqual(resolved.production, ["catalog", "costing", "production"]);
+  assert.deepEqual(resolved.inventory, resolved.production);
+  assert.deepEqual(resolved.overview, []);
+  assert.ok(Object.isFrozen(resolved) && Object.isFrozen(resolved.inventory));
+  assert.deepEqual(moduleStores(["overview", "inventory"]), []);
+
+  for (const [invalid, expected] of [
+    [entries.filter(([id]) => id !== "catalog"), /Missing/],
+    [[...entries, entries[0]], /duplicate/],
+    [[...entries, ["payroll", moduleRegistry.inventory]], /Unknown/],
+    [graph({ production: { dependencies: undefined } }), /Missing/],
+    [graph({ production: { dependencies: ["catalog"] } }), /Missing/],
+    [graph({ production: { dependencies: ["costing"] } }), /Missing/],
+    [graph({ production: { dependencies: ["catalog", "catalog"] } }), /duplicate/],
+    [graph({ production: { dependencies: ["toString"] } }), /Unknown/],
+    [graph({ production: { dependencies: ["recipes"] } }), /Unknown/],
+    [graph({ catalog: { dependencies: ["catalog"] } }), /Cyclic/],
+    [
+      graph({ catalog: { dependencies: ["costing"] }, costing: { dependencies: ["production"] } }),
+      /Cyclic/,
+    ],
+    [graph({ catalog: { storage: "production" } }), /Incompatible/],
+    [graph({ recipes: { initialize: "initializeModules" } }), /Incompatible/],
+  ])
+    assert.throws(() => resolveModuleDependencies(invalid), expected);
+});
+
+test("production backing stores confer no other screens, commands or public reads", async () => {
+  const ids = ["overview", "production"];
+  const { config, routes } = compose(ids);
+  const host = {
+    routes,
+    verifiedIdentity: async () => ({ provider: "github", subject: "101" }),
+    withInstallation: async (_, work) =>
+      work({
+        services,
+        config,
+        lookup: async () => ({ actorId: "101", role: "owner", active: true }),
+        authorizeExtension: async () => true,
+      }),
+  };
+  const links = await withDashboard(host, null, "production", "write", async (scope) =>
+    scope.links.map((link) => link.module),
+  );
+  assert.deepEqual(links, ids);
+  let reads = 0;
+  const deny = () => {
+    reads++;
+    throw Error("Denied command read its input");
+  };
+  const input = new Proxy(new FormData(), { get: deny, has: deny });
+  for (const id of moduleIds.filter((key) => !ids.includes(key))) {
+    for (const op of ["read", "write"])
+      assert.equal(await withDashboard(host, null, id, op, assert.fail), null);
+    for (const command of commands[id])
+      assert.equal((await submitModule(host, null, command, input)).ok, false, command);
+  }
+  assert.equal(reads, 0);
+  const installation = createStorage(
+    { query: assert.fail, connect: assert.fail },
+    {
+      locationId: "prep",
+      category: "Breads",
+      stockName: "Prep",
+      sizes: { 1: "Single" },
+      plan: storagePlan(parseBusinessSettings({ ...profile, enabledModules: ids })),
+    },
+  );
+  assert.deepEqual(await installation.publicView(), { products: [], markets: [] });
 });
 
 test("registered option checks remain scoped to the enabled services", () => {
