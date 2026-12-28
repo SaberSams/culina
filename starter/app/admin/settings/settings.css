@@ -1,0 +1,67 @@
+.owner-settings {
+  display: grid;
+  gap: 1.25rem;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  grid-template-columns: minmax(0, 1fr);
+}
+.owner-settings .fields {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.owner-settings :is(form, fieldset, label) {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  align-content: start;
+}
+.owner-settings fieldset {
+  border: 1px solid #a7bdb4;
+  border-radius: 0.6rem;
+  padding: 1rem;
+}
+.owner-settings :is(input:not([type="checkbox"]), select, button) {
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 46px;
+  padding: 0.5rem;
+  border: 1px solid #58736a;
+  border-radius: 0.4rem;
+}
+.owner-settings button {
+  background: #164537;
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+}
+.owner-settings :is(.choice, a) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 46px;
+  padding-inline: 0.4rem;
+}
+.owner-settings input[type="checkbox"] {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+.owner-settings a {
+  color: #164537;
+  font-weight: 700;
+}
+.owner-settings :focus-visible,
+.owner-settings #feedback:focus {
+  outline: 3px solid #1556be;
+  outline-offset: 2px;
+}
+.owner-settings #feedback {
+  padding: 1rem;
+  background: #e6f6ed;
+  color: #173730;
+}
+.owner-settings #feedback[role="alert"] {
+  background: #fff1d6;
+}

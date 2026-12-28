@@ -61,7 +61,7 @@ The parser rejects unknown keys at every level. Keep the database URL, schema, c
 
 ### Editing and consistency
 
-The [server adapter](../starter/lib/host.ts) binds `saveBusinessSettings(expectedRevision, input)` to the current origin, session and database. It has no public route or form. Pass a complete portable profile and its positive integer edit revision. Use the original stored values for editing so local previews stay out of the saved data. Never take a database, actor, role or deployment option from form fields.
+The [server adapter](../starter/lib/host.ts) binds `saveBusinessSettings(expectedRevision, input)` to the current origin, session and database. This complete-profile helper stays server-only. Pass a complete portable profile and its positive integer edit revision. Use the original stored values for editing so local previews stay out of the saved data. Never take a database, actor, role or deployment option from form fields.
 
 The [configuration service](../starter/lib/configuration.ts) locks the verified GitHub owner's active account, validates the profile and installed storage, and advances the current revision only if it still matches. A primary stock location change requires a separate data migration. Each successful edit updates activation records and appends one audit snapshot in the same transaction. A stale edit raises `ConfigurationConflict`. Reload, compare and reapply the intended change. Never replay an uncertain commit without reading the current revision first.
 
@@ -119,3 +119,12 @@ Here settings contains locationId and the optional schema. The startup checks va
 | Listing, price and production stores | A parameterized run(text, values) returning the rows array. Use the installation database and a trusted search path resolving core tables in public. |
 
 For PostgreSQL or Neon, use a session-capable driver for interactive transactions. Never substitute a series of independent HTTP requests for a leased session. See [database deployment](database.md#managed-module-deployment).
+
+## Owner workflow
+
+After the [access upgrade](database.md#owner-access-upgrade), open **Overview → Business settings** at `/admin/settings`. The starter opts into the shared host's `ownerSettings` link. Each request verifies the GitHub session and active local owner. The page shows the framework version and a read-only check of required storage. Failure to open the dashboard requires operator help.
+
+- Edit the profile, contact information, colors or regional preferences. Check public changes on the home page. Other version 1 fields, including hours, navigation, print preferences and stock references, stay unchanged.
+- Confirm module changes separately. Overview stays enabled. Production retains batch planning even with catalog and costing hidden. Hiding catalog removes public listings without withdrawing approvals.
+- Verify the numeric GitHub ID independently before granting access. Choose the target role and confirm. Promote another active owner before reducing your own access. Sessions use current membership on their next request.
+- Reload and compare after a conflict. The settings revision covers profile and modules together. The roster has its own revision. If refresh fails, verify the committed values before making another change.

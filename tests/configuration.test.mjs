@@ -593,3 +593,112 @@ test("two installations keep public approvals, recipe cards and batch references
   assert.deepEqual(await (await b.request()).publicView(), b.view);
   assert.deepEqual(await operationalState(b.db), south);
 });
+
+test("owner forms reject untrusted claims and serialize audited account revisions", async (t) => {
+  preferences(t);
+  const db = await database(t);
+  await installPlatform(db, runtime, init);
+  const { ownerContext } = await import("../starter/lib/owner.ts");
+  const context = {
+    db,
+    origin: "https://a.test",
+    key: Buffer.alloc(32),
+    verifySession: async () => owner,
+    lookup: async () => ({ role: "owner", active: true, actorId: "101" }),
+    invalidate: async () => {},
+  };
+  for (const account of [
+    null,
+    { role: "manager", active: true },
+    { role: "employee", active: true },
+    { role: "owner", active: false },
+    { role: "owner", active: true, actorId: "102" },
+  ]) {
+    assert.equal(
+      await ownerContext({
+        ...context,
+        db: { transaction: assert.fail },
+        lookup: async () => account && { actorId: "101", ...account },
+      }),
+      null,
+    );
+  }
+  await db.exec("SET ROLE config_runtime");
+  const editor = await ownerContext(context);
+  const form = (kind, version, fields) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries({
+      kind,
+      revision: String(version),
+      proof: editor.sign(kind, version, kind === "access" ? fields.target : ""),
+      confirm: "yes",
+      ...fields,
+    }))
+      f.set(k, v);
+    return f;
+  };
+  const change = (revision, target, targetRole, status = "active") =>
+    form("access", revision, { target, targetRole, status });
+  assert.equal((await editor.read()).accessRevision, 0);
+  assert.equal(await editor.save(change(0, "101", "manager")), "last");
+  assert.equal(await editor.save(change(0, "101", "owner", "inactive")), "last");
+  const add = form("add", 0, { target: "202", targetRole: "owner", status: "active" });
+  for (const key of ["role", "actor", "installation", "enabledModules"]) {
+    add.set(key, "owner");
+    assert.equal(await editor.save(add), "invalid");
+    add.delete(key);
+  }
+  assert.equal(
+    await (await ownerContext({ ...context, origin: "https://b.test" })).save(add),
+    "invalid",
+  );
+  assert.equal(await editor.save(add), "saved");
+  assert.equal(await editor.save(add), "conflict");
+  assert.equal(await editor.save(change(1, "202", "employee")), "saved");
+  assert.equal(await editor.save(change(2, "101", "employee")), "last");
+  const selected = form("modules", 1, { overview: "on", production: "on" });
+  assert.equal(await editor.save(selected), "saved");
+  assert.equal(await editor.save(selected), "conflict");
+  assert.deepEqual((await editor.read()).settings.enabledModules, ["overview", "production"]);
+  await assert.rejects(db.exec("DELETE FROM culina_config.access_audit"), /permission denied/);
+  await db.exec("RESET ROLE");
+  assert.deepEqual(
+    await rows(
+      db,
+      "SELECT actor,target,prior_role,new_role FROM culina_config.access_audit ORDER BY revision",
+    ),
+    [
+      { actor: "101", target: "202", prior_role: null, new_role: "owner" },
+      { actor: "101", target: "202", prior_role: "owner", new_role: "employee" },
+    ],
+  );
+  await db.exec("ALTER TABLE culina_config.access_audit ADD CHECK(revision<3)");
+  await assert.rejects(editor.save(change(2, "202", "owner")));
+  assert.equal((await editor.read()).members.find((m) => m.id === "202").role, "employee");
+});
+
+test("configuration 001 upgrades once without importing again and failed upgrades roll back", async (t) => {
+  preferences(t);
+  const db = await database(t);
+  await installPlatform(db, runtime, init);
+  const before = await audit(db);
+  await db.exec(
+    "DROP FUNCTION culina_config.change_access; DROP TABLE culina_config.access_audit; DELETE FROM culina_config.schema_migrations WHERE version='002'",
+  );
+  await assert.rejects(readConfiguration(db));
+  await assert.rejects(
+    db.transaction(async (tx) => {
+      await migrateConfiguration(tx, upgrade);
+      throw Error("interrupt");
+    }),
+    /interrupt/,
+  );
+  assert.equal(
+    (await rows(db, "SELECT to_regclass('culina_config.access_audit') AS table_name"))[0]
+      .table_name,
+    null,
+  );
+  await installPlatform(db, runtime, upgrade);
+  await installPlatform(db, runtime, upgrade);
+  assert.deepEqual(await audit(db), before);
+});
