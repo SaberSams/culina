@@ -1,12 +1,14 @@
+import { notFound } from "next/navigation";
 import { Storefront } from "../public-shell.tsx";
 import { storage } from "../../lib/runtime.ts";
 import type { Listing } from "@sabersams/culina-catalog";
 export const dynamic = "force-dynamic";
 export default async function Menu() {
-  const { config, publicView } = await storage();
-  const products: Listing[] = (await publicView()).products;
+  const { config, pages, publicView } = await storage();
+  if (!pages.includes("menu")) notFound();
+  const products: Listing[] = (await publicView("menu")).products;
   return (
-    <Storefront name={config.name} accent={config.accent}>
+    <Storefront pages={pages} name={config.name} accent={config.accent}>
       <h1>Menu</h1>
       {!products.length && <p>Our menu will be available soon.</p>}
       <div className="store-grid">

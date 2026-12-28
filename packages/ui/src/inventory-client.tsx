@@ -63,7 +63,13 @@ export function bindInventoryClient({
       </section>
     );
   }
-  function InventoryClient({ balances, history }: { balances: Balance[]; history: Movement[] }) {
+  function InventoryClient({
+    balances,
+    history,
+  }: {
+    balances: Balance[];
+    history: Omit<Movement, "actor_id">[];
+  }) {
     const [state, action, pending] = useActionState(saveMovement, { ok: false, message: "" });
     const [search, setSearch] = useState(""),
       [kind, setKind] = useState("count"),
@@ -244,7 +250,6 @@ export function bindInventoryClient({
                     "Entered",
                     "After",
                     "Reason",
-                    "GitHub ID",
                   ].map((x) => (
                     <th key={x}>{x}</th>
                   ))}
@@ -270,7 +275,6 @@ export function bindInventoryClient({
                       {formatQuantity(h.quantity_after, h.preferred_unit)} {h.preferred_unit}
                     </td>
                     <td>{h.reason}</td>
-                    <td>{h.actor_id}</td>
                   </tr>
                 ))}
               </tbody>

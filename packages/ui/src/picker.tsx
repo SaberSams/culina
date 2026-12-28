@@ -2,7 +2,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { formatQuantity } from "@sabersams/culina-core/units";
-import type { IngredientRow } from "@sabersams/culina-kitchen";
+import type { recipeIngredient } from "./module-views.js";
 import type { Card, Line } from "@sabersams/culina-kitchen";
 import { unitOptions } from "./unit-options.js";
 import { Field, Dialog, Notice, type Portal } from "./controls.js";
@@ -23,7 +23,7 @@ export function bindPicker({
     cards,
     add,
   }: {
-    stock: IngredientRow[];
+    stock: ReturnType<typeof recipeIngredient>[];
     cards: Card[];
     add: (line: Line) => void;
   }) {

@@ -1,4 +1,6 @@
 import { moduleForCommand, type ModuleCommand } from "@sabersams/culina-admin/registry";
+import { validateChange, validateForm } from "./module-input.js";
+import { cardView } from "./module-views.js";
 import { randomUUID } from "node:crypto";
 import { withDashboard, type DashboardHost, type DashboardModule } from "@sabersams/culina-admin";
 import type { createKitchen, Card, Change } from "@sabersams/culina-kitchen";
@@ -315,25 +317,15 @@ export async function submitModule<R>(
       request,
       module,
       "write",
-      async ({ githubActor: actor, service, links }): Promise<Partial<ActionResult> | null> => {
-        // Commands can read persisted state while validating a change.
-        if (!actor || !links.some((link) => link.module === module)) return null;
-        if (command === "recipe" && "categories" in service && !("getAll" in input))
-          return { card: await service.kitchen.saveCard(input, actor) };
+      async ({ githubActor: actor, service }): Promise<Partial<ActionResult> | null> => {
+        if (!actor) return null;
+        if (command === "recipe") {
+          if (!("categories" in service) || input instanceof FormData) return null;
+          validateChange(input);
+          return { card: cardView(await service.kitchen.saveCard(input, actor)) };
+        }
         if (!(input instanceof FormData)) return null;
-        // Repeated fields are only meaningful for aligned order and delivery lines.
-        const repeated =
-          command === "order"
-            ? ["ingredient_id", "order_unit", "quantity_ordered", "unit_price"]
-            : command === "receive"
-              ? ["line_id", "quantity", "price"]
-              : [];
-        const seen = new Set<string>();
-        input.forEach((value, key) => {
-          if (typeof value !== "string" || (seen.has(key) && !repeated.includes(key)))
-            throw Error("Invalid form");
-          seen.add(key);
-        });
+        validateForm(command, input);
         if (command === "price" && "recordPrice" in service && service.recordPrice) {
           const form = new FormData();
           const id = field(input, "id", false, 36);

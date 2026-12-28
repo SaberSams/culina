@@ -156,6 +156,13 @@ export function enabledModules(input: unknown): readonly DashboardModule[] {
   return Object.freeze(selected);
 }
 
+/** Validate one server selection for both dashboard and public requests. */
+export function moduleActivation(input: unknown) {
+  const screens = enabledModules(input);
+  const enabled = (key: unknown) => isModule(key) && screens.includes(key);
+  return Object.freeze({ enabled, publicCatalog: enabled("catalog") });
+}
+
 /** Base paths are installation settings. The persistent host mounts at /admin. */
 export function modulePath(id: DashboardModule, basePath = "/admin") {
   if (!isModule(id)) throw Error("Unknown dashboard module");

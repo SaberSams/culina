@@ -20,6 +20,12 @@ The [settings parser](../starter/lib/business-settings.ts) and [dashboard builde
 
 The registry describes the upper bound on access. Each request still needs a verified identity, an active account in the installation, an allowed role and an enabled screen. The `area` policy delegates to [the built-in role rules](../packages/auth/src/index.ts). Owners and managers can read all four built-in areas. Employees can read overview and recipes. Only owners can write, and overview is read-only. The three extensions require an owner and a positive installation decision for each operation. [Command dispatch](../packages/ui/src/module-actions.ts) resolves the target from the command and checks read access, write access and a matching GitHub actor. Keep services, credentials and unfiltered navigation on the server.
 
+## Request policy
+
+The [guard](../packages/admin/src/index.ts) resolves one current installation membership per private operation. The overview uses only authorized links to select metric loaders. A command must pass the same read check as its screen before the write check. Recipe photos require read access to recipes and an active card. Unknown commands and screens fail closed. Membership and command results never enter a shared cache.
+
+Use `moduleActivation` on the saved screen selection. The [storefront](../starter/lib/storage.ts) intersects that result with the public pages in version 1 settings. When catalog is disabled, home offers neither menu nor schedule, both direct URLs return 404 and the public projection performs no listing or kitchen reads. The schedule filters reviewed market events by local end time. The menu checks current recipe and claim evidence before returning eligible approved products. A withdrawn listing stays withdrawn after reactivation.
+
 ## Screens and backing stores
 
 The registry resolves dependencies recursively before an installation selects screens. Every registered key must have one descriptor with the matching store and initializer. A missing or unknown target, repeated ID, repeated edge or cycle rejects the graph, including unreachable branches. Shared prerequisites appear once, before their dependents.

@@ -35,6 +35,17 @@ try {
   await assert.rejects(move("use", "3000"), /Movement rejected/);
   assert.equal(pool.idleCount, pool.totalCount);
   assert.equal(await storage(), instance);
+  // Repointing a warm worker must never serve an adapter for its former installation.
+  const original = process.env.DATABASE_URL;
+  const changed = new URL(original);
+  changed.pathname += "_other";
+  process.env.DATABASE_URL = changed.href;
+  try {
+    await assert.rejects(storage(), /Restart the host/);
+  } finally {
+    process.env.DATABASE_URL = original;
+  }
+  assert.equal(await storage(), instance);
   const { balances, history } = await kitchen.inventoryDetails();
   assert.equal(Number(balances[0].quantity), 2550);
   assert.deepEqual(

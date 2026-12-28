@@ -38,7 +38,7 @@ function make(name, basePath) {
         saveCard: async (_change, actor) => {
           assert.equal(actor, "42");
           state.writes++;
-          return { id: "shared" };
+          return { id: "shared", body: { name, steps: [], lines: [] } };
         },
       },
     },
@@ -88,8 +88,10 @@ test("App Router adapter validates routes, scopes each operation and refuses for
   a.state.origin = origin;
   assert.equal(
     (await a.adapter.action("recipe", { ...change, actor: "9", installation: "B" })).ok,
-    true,
+    false,
   );
+  assert.equal(a.state.writes, 0);
+  assert.equal((await a.adapter.action("recipe", change)).ok, true);
   assert.equal(a.state.writes, 1);
   assert.equal(b.state.writes, 0);
   assert.deepEqual(a.state.paths, ["/a/recipes", "/a/overview", "/menu"]);

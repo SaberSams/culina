@@ -71,6 +71,8 @@ const { services } = createStorage(
     category: "Breads",
     stockName: "Prep",
     sizes: { 1: "Single", 2: "Pair" },
+    navigation: ["home", "menu", "schedule"],
+    plan: { modules: moduleIds },
   },
 );
 function compose(ids, adapters = services) {
@@ -252,9 +254,12 @@ test("production backing stores confer no other screens, commands or public read
       category: "Breads",
       stockName: "Prep",
       sizes: { 1: "Single" },
+      navigation: ["home", "menu", "schedule"],
       plan: storagePlan(parseBusinessSettings({ ...profile, enabledModules: ids })),
     },
   );
+  assert.deepEqual(installation.pages, ["home"]);
+  await assert.rejects(installation.services.overview.metrics("catalog"), /Unavailable metric/);
   assert.deepEqual(await installation.publicView(), { products: [], markets: [] });
 });
 

@@ -217,6 +217,8 @@ test("mutation adapters preserve actor, operation, scan, order and receipt ident
     unit: "g",
     quantity: "1",
   });
+  assert.equal((await submit("movement", movement)).ok, false);
+  movement.delete("actor");
   assert.equal((await submit("movement", movement)).ok, true);
   assert.equal(calls[0].actor, "42");
   assert.equal(calls[0].operation, movement.get("operation"));
@@ -238,6 +240,8 @@ test("mutation adapters preserve actor, operation, scan, order and receipt ident
     unit_price: "",
     order_unit: "kg",
   });
+  assert.equal((await submit("order", order)).ok, false);
+  order.delete("destination_location_id");
   assert.equal((await submit("order", order)).id, "new");
   assert.equal(calls[2].draft.destination_location_id, "store");
   kitchen.receiveOrder = async (input) => calls.push(input);
@@ -271,7 +275,7 @@ test("mutation adapters preserve actor, operation, scan, order and receipt ident
     body: card.body,
   });
   assert.equal(result.ok, true);
-  assert.equal(result.card, card);
+  assert.deepEqual(result.card, card);
   assert.match(result.message, /Refresh/);
   assert.equal(calls[4][1], "42");
 });
@@ -307,7 +311,6 @@ test("a new installation can price ingredients before creating its first recipe"
   const id = html.match(/name="id" value="([^"]+)"/)[1];
   const price = {
     id,
-    actor: "999",
     ingredient: "flour",
     date: "2020-02-01",
     quantity: "1",
@@ -316,6 +319,7 @@ test("a new installation can price ingredients before creating its first recipe"
     source: "Test invoice",
   };
   for (const invalid of [
+    { actor: "999" },
     { id: "bad" },
     { date: "2020-02-31" },
     { date: "9999-01-01" },
@@ -365,7 +369,7 @@ test("quote-only hosts and denied costing writes keep the estimator read-only", 
   assert.deepEqual(refresh, []);
 });
 
-test("catalog approval re-reads revisions, ignores submitted approval and blocks stale changes", async () => {
+test("catalog approval re-reads revisions, rejects submitted approval and blocks stale changes", async () => {
   const { services, submit, calls, refresh } = fixture();
   const draft = form({
     kind: "market",
@@ -380,7 +384,12 @@ test("catalog approval re-reads revisions, ignores submitted approval and blocks
     { id: "new", revision: 2, kind: "market", draft: calls[0][2] },
   ];
   assert.equal((await submit("publish", form({ id: "new", revision: "1" }))).ok, false);
-  await submit("publish", form({ id: "new", revision: "2", approval: "injected" }));
+  assert.equal(
+    (await submit("publish", form({ id: "new", revision: "2", approval: "injected" }))).ok,
+    false,
+  );
+  assert.equal(calls.length, 1);
+  await submit("publish", form({ id: "new", revision: "2" }));
   assert.deepEqual(calls[1], ["42", "new", 2, { reviewed: true }]);
   assert.equal(refresh[1][1], true);
   const batch = form({ intent: "plan" });
@@ -592,16 +601,14 @@ test("independent databases isolate identical actors, records, photos and retry 
   const a = await install("NorthFlour", 1),
     b = await install("SouthFlour", 2);
   const operation = randomUUID();
-  const move = async (target, quantity) =>
+  const move = async (target, quantity, extra = {}) =>
     (
       await submitModule(
         host,
         target.request,
         "movement",
         form({
-          actor: "999",
-          installation: "South",
-          locationId: "wrong",
+          ...extra,
           ingredient: "flour",
           operation,
           quantity,
@@ -616,6 +623,11 @@ test("independent databases isolate identical actors, records, photos and retry 
   assert.match(await screen(a), /NorthFlour/);
   assert.doesNotMatch(await screen(a), /SouthFlour/);
   assert.deepEqual(await recipePhoto(host, a.request, "card"), new Uint8Array([1]));
+  assert.equal(
+    await move(a, "3", { actor: "999", installation: "South", locationId: "wrong" }),
+    false,
+  );
+  assert.equal(await a.balance(), 0);
   assert.equal(await move(a, "3"), true);
   assert.equal(await move(a, "3"), true);
   assert.equal(await move(a, "4"), false);
@@ -661,7 +673,6 @@ test("Purchasing history is read-only for managers and corrections require expli
     receipt_id: receipt,
     reason: "  Incorrect ticket  ",
     confirm: "yes",
-    actor: "999",
   };
   const adjust = (change = {}) => submit("adjust", form({ ...data, ...change }));
   assert.equal((await adjust()).ok, false);
@@ -673,6 +684,7 @@ test("Purchasing history is read-only for managers and corrections require expli
   assert.match(owner, /name="reason"/);
   assert.match(owner, /name="confirm"/);
   for (const invalid of [
+    { actor: "999" },
     { action: "close" },
     { action: "unknown" },
     { action: ["reverse", "close"] },

@@ -1,4 +1,16 @@
 /** Server entry only. Pass a host server action as dispatch, never a database service. */
+import {
+  cardView,
+  recipeIngredient,
+  ingredientView,
+  inventoryView,
+  barcodeView,
+  countView,
+  countIngredient,
+  supplierView,
+  orderView,
+  orderOptions,
+} from "./module-views.js";
 import { randomUUID } from "node:crypto";
 import type { ReactElement, ReactNode } from "react";
 import type { OrderDetail } from "@sabersams/culina-kitchen";
@@ -104,7 +116,7 @@ async function inventory({ kitchen: k, stockName }: Service<"inventory">, screen
       case "ingredients": {
         const rows = await k.listIngredients(false);
         return write ? (
-          <Workflow {...props} view={{ kind: "ingredients", rows }} />
+          <Workflow {...props} view={{ kind: "ingredients", rows: rows.map(ingredientView) }} />
         ) : (
           grid(
             "Ingredients",
@@ -117,7 +129,7 @@ async function inventory({ kitchen: k, stockName }: Service<"inventory">, screen
         const data = await k.inventoryDetails();
         if (!data.balances.length) return empty("Add an ingredient to start tracking stock.");
         return write ? (
-          <Workflow {...props} view={{ kind: "stock", data }} />
+          <Workflow {...props} view={{ kind: "stock", data: inventoryView(data) }} />
         ) : (
           grid(
             "Balances",
@@ -131,7 +143,7 @@ async function inventory({ kitchen: k, stockName }: Service<"inventory">, screen
         if (!data.ingredients.length)
           return empty("Add an ingredient before registering packages.");
         return write ? (
-          <Workflow {...props} view={{ kind: "barcodes", data }} />
+          <Workflow {...props} view={{ kind: "barcodes", data: barcodeView(data) }} />
         ) : (
           grid(
             "Barcodes",
@@ -151,7 +163,17 @@ async function inventory({ kitchen: k, stockName }: Service<"inventory">, screen
               data.totals.map((t) => [t.ingredient_name, t.total_base, t.unit]),
             );
           const { ingredients } = await k.barcodeCatalog();
-          return <Workflow {...props} view={{ kind: "count", data, ingredients, isOwner: true }} />;
+          return (
+            <Workflow
+              {...props}
+              view={{
+                kind: "count",
+                data: countView(data),
+                ingredients: ingredients.map(countIngredient),
+                isOwner: true,
+              }}
+            />
+          );
         }
         const sessions = await k.listCountSessions();
         return (
@@ -257,7 +279,7 @@ async function purchasing({ kitchen: k, stockName }: Service<"purchasing">, scre
       <>
         {nav}
         {write ? (
-          <Workflow {...props} view={{ kind: "suppliers", data }} />
+          <Workflow {...props} view={{ kind: "suppliers", data: supplierView(data) }} />
         ) : (
           grid(
             "Suppliers",
@@ -313,8 +335,8 @@ async function purchasing({ kitchen: k, stockName }: Service<"purchasing">, scre
             {...props}
             view={{
               kind: "order",
-              detail: detail ? { order: detail.order, items: detail.items } : null,
-              options: await k.purchaseOrderOptions(),
+              detail: detail ? orderView(detail) : null,
+              options: orderOptions(await k.purchaseOrderOptions()),
               receiptId: randomUUID(),
             }}
           />
@@ -332,9 +354,7 @@ async function recipes(
   if (write) {
     const allowIngredient = modules.includes("inventory");
     const stock = (await kitchen.listIngredients(false)).map((row) =>
-      allowIngredient
-        ? row
-        : { ...row, quantity: null, packages: null, par: null, reorder: null, suppliers: null },
+      recipeIngredient(row, allowIngredient),
     );
     return (
       <Workflow
@@ -342,7 +362,7 @@ async function recipes(
         path={path}
         preferredUnits={presentation?.preferredUnits}
         cardSize={presentation?.print.cardSize}
-        view={{ kind: "recipes", cards, categories, stock, allowIngredient }}
+        view={{ kind: "recipes", cards: cards.map(cardView), categories, stock, allowIngredient }}
       />
     );
   }

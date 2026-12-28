@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { randomUUID } from "node:crypto";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createNextDashboardHost } from "@sabersams/culina-dashboard/server";
+import { createStorage } from "../starter/lib/storage.ts";
+import { publicConfig } from "../starter/lib/config.ts";
 import { PGlite } from "@electric-sql/pglite";
 import { initialize, initializeModules, provision } from "@sabersams/culina-db/migrations";
 import { checkInstallation } from "@sabersams/culina-db/installation";
@@ -28,6 +33,7 @@ const audit = (db) => rows(db, "SELECT * FROM culina_config.configuration_audit 
 // Isolate the legacy allowlist from the developer's actual deployment.
 function preferences(t) {
   const fixture = {
+    APP_ORIGIN: "https://mill.example.test",
     BUSINESS_NAME: "Fictional Mill",
     BUSINESS_DESCRIPTION: "Market mornings",
     BUSINESS_ACCENT: "#225566",
@@ -414,4 +420,176 @@ test("corruption and incompatible history block reads, edits and operator retrie
     });
     assert.deepEqual(await readConfiguration(db), initial);
   }
+});
+
+test("two installations keep public approvals, recipe cards and batch references isolated across activation changes", async (t) => {
+  preferences(t);
+  delete process.env.CULINA_DEV_ACCENT;
+  const form = (values) => {
+    const data = new FormData();
+    for (const [key, value] of Object.entries(values)) data.set(key, value);
+    return data;
+  };
+  async function install(name, subject) {
+    process.env.BUSINESS_NAME = name;
+    const db = await database(t);
+    await installPlatform(db, runtime, { kind: "init", ownerGithubId: subject });
+    const user = { provider: "github", subject },
+      initial = await readConfiguration(db);
+    async function request(identity = user) {
+      const { settings } = await readConfiguration(db);
+      const origin = "https://" + name.toLowerCase() + ".example.test";
+      const store = createStorage(db, { ...publicConfig(settings), origin });
+      const host = createNextDashboardHost({
+        origin,
+        settings: store.config.settings,
+        services: store.services,
+        lookup: store.lookup,
+        authorizeExtension: async () => true,
+        verifySession: async () => identity,
+        requestOrigin: async () => origin,
+        revalidatePath: async () => {},
+      });
+      return { ...store, host };
+    }
+    const activate = (revision, changes) =>
+      editConfiguration(
+        editor(db, user, () => {}),
+        revision,
+        { ...initial.settings, ...changes },
+      );
+    await db.exec(
+      "INSERT INTO ingredient_catalog(id,name,unit,unit_dimension,preferred_unit) VALUES ('grain','Grain','g','mass','g')",
+    );
+    await db.query("INSERT INTO recipe_cards(id,body) VALUES ('base',$1)", [
+      JSON.stringify({
+        name: name + " base",
+        category: "Breads",
+        yield: "2 pieces",
+        portion: "1",
+        equipment: "Bowl",
+        prep: "",
+        cook: "",
+        method: "Mix",
+        storage: "",
+        notes: "Private recipe",
+        allergenNote: "",
+        steps: ["Mix"],
+        lines: [
+          { ingredientId: "grain", recipeId: "", label: "Grain", amount: "100 g", stage: "" },
+        ],
+      }),
+    ]);
+    const { host, publicView } = await request();
+    async function submit(command, values) {
+      const result = await host.action(command, form(values));
+      assert.equal(result.ok, true, command + " " + result.message);
+      return result;
+    }
+    await submit("price", {
+      id: randomUUID(),
+      ingredient: "grain",
+      date: "2020-01-01",
+      quantity: 1,
+      unit: "kg",
+      dollars: "4",
+      source: "Private invoice",
+    });
+    const product = await submit("draft", {
+      kind: "product",
+      recipe: "base",
+      category: "Breads",
+      name: name + " rolls",
+      description: "Fresh rolls",
+      price1: "6",
+    });
+    const market = await submit("draft", {
+      kind: "market",
+      name: name + " fair",
+      address: "Square",
+      date: "2099-04-20",
+      start: "08:00",
+      end: "11:00",
+    });
+    assert.deepEqual(await publicView(), { products: [], markets: [] });
+    for (const { id } of [product, market]) await submit("publish", { id, revision: 1 });
+    const view = await publicView();
+    assert.deepEqual(
+      view.products.map((p) => p.name),
+      [name + " rolls"],
+    );
+    assert.deepEqual(
+      view.markets.map((m) => m.name),
+      [name + " fair"],
+    );
+    assert.doesNotMatch(JSON.stringify(view), /recipeId|Private|approval|updated_by/);
+    return { db, user, request, activate, product, market, submit, view };
+  }
+  const a = await install("North", "101"),
+    b = await install("South", "202");
+  for (const [local, foreign] of [
+    [a, b],
+    [b, a],
+  ]) {
+    const { host } = await local.request(foreign.user);
+    assert.equal(await host.canEnter(), false);
+    assert.equal(await host.page("recipes", {}, host.action), null);
+    assert.equal(
+      (await host.action("withdraw", form({ id: local.market.id, revision: 2 }))).ok,
+      false,
+    );
+  }
+  const south = await operationalState(b.db);
+  await a.submit("withdraw", { id: a.market.id, revision: 2 });
+  const stale = form({ id: a.product.id, revision: 2 });
+  const before = await operationalState(a.db);
+  await a.activate(1, { enabledModules: ["overview", "production"] });
+  const { host, publicView, pages } = await a.request();
+  assert.deepEqual(pages, ["home"]);
+  assert.deepEqual(await publicView(), { products: [], markets: [] });
+  assert.equal((await host.action("withdraw", stale)).ok, false);
+  for (const key of ["catalog", "costing"])
+    assert.equal(await host.page(key, {}, host.action), null);
+  assert.deepEqual(await operationalState(a.db), before);
+  const result = await host.action(
+    "batch",
+    form({
+      id: randomUUID(),
+      intent: "plan",
+      product: a.product.id,
+      market: a.market.id,
+      productRevision: 2,
+      marketRevision: 3,
+      cardRevision: 1,
+      perBatch: 2,
+      samples: 0,
+      pack1: 2,
+    }),
+  );
+  assert.equal(result.ok, true);
+  const production = await rows(
+    a.db,
+    "SELECT market_id,product_id,plan FROM operations.production",
+  );
+  assert.equal(production[0].market_id, a.market.id);
+  assert.equal(production[0].product_id, a.product.id);
+  assert.equal(production[0].plan.costing.cents, 40);
+  const page = await host.page("production", {}, host.action);
+  assert.match(renderToStaticMarkup(page), /North rolls/);
+  assert.doesNotMatch(JSON.stringify(page.props), /Private|South|costing|\/admin\/catalog/);
+  await a.activate(2, {});
+  assert.deepEqual(await (await a.request()).publicView(), {
+    products: a.view.products,
+    markets: [],
+  });
+  assert.deepEqual(
+    await rows(a.db, "SELECT market_id,product_id,plan FROM operations.production"),
+    production,
+  );
+  await a.activate(3, { navigation: ["home", "schedule"] });
+  const restricted = await a.request();
+  assert.deepEqual(restricted.pages, ["home", "schedule"]);
+  assert.deepEqual(await restricted.publicView("menu"), { products: [], markets: [] });
+  assert.deepEqual(await (await b.request()).publicView(), b.view);
+  assert.deepEqual(await operationalState(b.db), south);
 });

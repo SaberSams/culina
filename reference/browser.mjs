@@ -14,10 +14,15 @@ async function until(read, description, attempts = 100) {
   }
   throw Error("Timed out: " + description);
 }
-export async function browserCheck(url, paths, inspect) {
+export async function browserCheck(
+  url,
+  paths,
+  inspect,
+  { chrome = process.env.CULINA_CHROME, prepare, storefront = false } = {},
+) {
   const dir = await mkdtemp(join(tmpdir(), "culina-chrome-"));
   const browser = spawn(
-    process.env.CULINA_CHROME,
+    chrome,
     [
       "--headless",
       "--disable-dev-shm-usage",
@@ -102,6 +107,8 @@ export async function browserCheck(url, paths, inspect) {
       const result = await call("Runtime.evaluate", { expression, returnByValue: true });
       return result.result.value;
     }
+    if (prepare) await prepare(call);
+    const selector = storefront ? ".storefront" : ".culina-dashboard";
     for (const width of [1280, 820, 390]) {
       await call("Emulation.setDeviceMetricsOverride", {
         width,
@@ -116,7 +123,7 @@ export async function browserCheck(url, paths, inspect) {
         await until(
           () =>
             evaluate(
-              `location.href===${JSON.stringify(target)} && document.readyState==="complete" && !!document.querySelector(".culina-dashboard") && [...document.querySelectorAll("[data-widget]")].every(n=>n.dataset.mounted==="true")`,
+              `location.href===${JSON.stringify(target)} && document.readyState==="complete" && !!document.querySelector(${JSON.stringify(selector)}) && [...document.querySelectorAll("[data-widget]")].every(n=>n.dataset.mounted==="true")`,
             ).catch((error) => {
               if (/context|navigation/i.test(error.message)) return false;
               throw error;
@@ -124,15 +131,17 @@ export async function browserCheck(url, paths, inspect) {
           "render " + path,
         );
         const measured = await evaluate(
-          `({viewport:innerWidth,scroll:document.documentElement.scrollWidth,active:document.querySelectorAll(".culina-navigation [aria-current=page]").length,mode:getComputedStyle(document.querySelector(".culina-navigation")).flexDirection})`,
+          `({viewport:innerWidth,scroll:document.documentElement.scrollWidth,active:document.querySelectorAll(".culina-navigation [aria-current=page]").length,mode:document.querySelector(".culina-navigation")&&getComputedStyle(document.querySelector(".culina-navigation")).flexDirection})`,
         );
         assert.equal(measured.viewport, width);
         assert.ok(
           measured.scroll <= width + 1,
           path + " overflows " + width + ": " + measured.scroll,
         );
-        assert.equal(measured.active, 1);
-        assert.equal(measured.mode, width > 960 ? "column" : "row");
+        if (!storefront) {
+          assert.equal(measured.active, 1);
+          assert.equal(measured.mode, width > 960 ? "column" : "row");
+        }
         if (inspect) await inspect({ call, evaluate, target, width });
         assert.deepEqual(exceptions, [], path + " browser exceptions");
       }
