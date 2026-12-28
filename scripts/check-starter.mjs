@@ -40,6 +40,7 @@ const nonce = randomBytes(6).toString("hex");
 const profiles = [
   {
     name: "Willow Kitchen",
+    accent: "#146452",
     ingredient: "Rolled oats",
     product: "Oat bites",
     market: "Maple Market",
@@ -47,6 +48,7 @@ const profiles = [
   },
   {
     name: "Cedar Bakery",
+    accent: "#803456",
     ingredient: "Bread flour",
     product: "Cedar rolls",
     market: "Cedar Fair",
@@ -99,6 +101,7 @@ async function setup(profile, index) {
     ...envBase,
     APP_ORIGIN: "http://127.0.0.1:" + (await freePort()),
     BUSINESS_NAME: profile.name,
+    BUSINESS_ACCENT: profile.accent,
     BUSINESS_DESCRIPTION: "Fictional starter profile",
     SAMPLE_PRODUCT: profile.product,
     SAMPLE_INGREDIENT: profile.ingredient,
@@ -631,6 +634,11 @@ try {
         "Cross-installation content",
       );
       assert.match(response.headers.get("cache-control"), /no-store/);
+      if (!path.startsWith("/admin")) {
+        assert.ok(html.includes("--store-accent:" + profile.accent), path + " installation theme");
+        assert.ok(!html.includes("--store-accent:" + other.accent));
+        assert.ok(html.includes(path === "/" ? 'data-hero="classic"' : 'data-layout="grid"'));
+      }
       if (!path.startsWith("/admin"))
         assert.ok(
           !html.includes("Synthetic recipe for testing"),
