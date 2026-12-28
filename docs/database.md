@@ -16,6 +16,20 @@ Use fresh installation for an empty public schema. Adoption is an integration-sp
 
 Optional application-specific migrations use `migrateApplication` with a separate ledger schema and advisory lock. Keep custom application migrations and seeds separate from Culina-managed storage. Rehearse every upgrade against disposable copies and take a verified backup before a production change.
 
+## Platform configuration
+
+The platform owns the [configuration migration](../starter/scripts/migrations/001_business_settings.sql) in the dedicated `culina_config` schema. The [operator](../starter/scripts/configuration.ts) uses `migrateApplication`, transaction advisory lock `(1129663561, 28)` and a separate `schema_migrations` ledger. Append numbered SQL files and their normalized SHA-256 checksums to the [reader manifest](../starter/lib/configuration.ts). Preserve all earlier entries. Core and operations ledgers and structure comparisons stay independent.
+
+| Relation | Invariant |
+| --- | --- |
+| `business_settings` | One current revision pointer. A missing pointer blocks startup. |
+| `configuration_audit` | Immutable to the runtime after insertion. Revision 1 records the PostgreSQL importer. Later revisions record the verified GitHub subject. Each entry has a timestamp, event and full versioned JSONB profile. |
+| `module_activation` | One enabled or disabled row per supported module. All must reference the current revision and agree with the profile. Storage and historical data remain in place. |
+
+Deferred foreign keys let the writer advance the pointer, update activation and append the snapshot in one transaction. A read checks the ledger and latest revision in one statement. No migration runs at build time or in the request path. Runtime grants allow reading the ledger and current state, updating only the pointer and activation columns, and inserting audit revision, actor and snapshot. Protect the login and restrict access to snapshots and backups, which can contain historical contact details.
+
+For a previously adopted installation, verify the original core and module history through its trusted adapter first. In an operator transaction call `migrateConfiguration(tx, { kind: "upgrade", importSettings: true })` once with the reviewed legacy preferences. Use `importSettings: false` on subsequent upgrades. Apply the restricted configuration grants shown in `installPlatform` through the original grant manager. Verify startup with the runtime role. Never rerun fresh provisioning to convert adoption lineage. Follow the [platform recovery procedure](platform.md#update-and-recovery).
+
 ## Database integrity and identifiers
 
 - Primary stock location: a singleton designation references an active location. Migration 001 attaches location checks to balances, counts, orders and movements; other historical locations remain readable.

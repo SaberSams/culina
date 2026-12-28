@@ -1,12 +1,18 @@
 import type { ReactNode, CSSProperties } from "react";
-import { publicConfig } from "../lib/config.ts";
-export function Storefront({ children }: { children: ReactNode }) {
-  const config = publicConfig();
+export function Storefront({
+  name,
+  accent,
+  children,
+}: {
+  name: string;
+  accent: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="storefront" style={{ "--store-accent": config.accent } as CSSProperties}>
+    <div className="storefront" style={{ "--store-accent": accent } as CSSProperties}>
       <header className="store-nav">
         <a className="store-brand" href="/">
-          {config.name}
+          {name}
         </a>
         <nav aria-label="Storefront">
           <a href="/menu">Menu</a>
@@ -15,7 +21,7 @@ export function Storefront({ children }: { children: ReactNode }) {
         </nav>
       </header>
       <main>{children}</main>
-      <footer>{config.name}</footer>
+      <footer>{name}</footer>
     </div>
   );
 }

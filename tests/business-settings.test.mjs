@@ -190,7 +190,7 @@ function resolve(env, source, ok = true) {
   const script = `
     import { publicConfig, resolveBusinessSettings } from "./starter/lib/config.ts";
     const input = JSON.parse(process.argv[1]);
-    const data = input === "host" ? publicConfig() : resolveBusinessSettings(input);
+    const data = input === "host" ? publicConfig(resolveBusinessSettings("bootstrap")) : resolveBusinessSettings(input);
     console.log(JSON.stringify(data));
   `;
   const args = [

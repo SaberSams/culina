@@ -33,6 +33,8 @@ CULINA_CI_PORT=5432 node scripts/check-starter.mjs
 
 The first mode type-checks and builds the actual source host using the root dependencies. The second verifies the independently exported archive, its license, Vercel commands, private copies of the nine local packages and locked install. Each mode builds once without business credentials, then starts two processes with distinct origins, OAuth sessions, restricted database users and synthetic profiles. Both must pass the same checks for missing schema, operator setup, upgrades, grants, inventory writes, public projections, private routes, cross-session denial, revocation and drift. The source run writes normal Next build output under `starter`. The export runs outside the checkout.
 
+The [configuration suite](../tests/configuration.test.mjs) exercises fresh, pre-settings and adopted databases, interruption, failed commits, rejected changes, denied grants, two installations, historical data and invalid snapshots. Both PostgreSQL smoke modes initialize one empty installation and upgrade a second, already provisioned installation with a historical location. They hold two restricted sessions at the same expected revision and release them together. They verify one winner, one conflict, one refresh, unchanged pool ownership, the two-entry audit and saved branding across public and admin routes despite conflicting legacy preferences.
+
 The provider and local servers are synthetic. This gate cannot prove managed Git import, TLS negotiation, a live OAuth registration, custom domains or a successful promotion. A failure leaves the existing installation untouched. Keep the previous application revision while correcting the failing path.
 
 ## Focused verification

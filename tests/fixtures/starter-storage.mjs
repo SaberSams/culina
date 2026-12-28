@@ -13,6 +13,9 @@ assert.equal(role, url.pathname.slice(1) + "_rt");
 assert.equal(process.env.MIGRATION_DATABASE_URL, undefined);
 
 const { storage } = await import(pathToFileURL(resolve("lib/runtime.ts")).href);
+const { readConfiguration, editConfiguration, ConfigurationConflict } = await import(
+  pathToFileURL(resolve("lib/configuration.ts")).href
+);
 const instance = await storage();
 const { pool, kitchen, run } = instance;
 try {
@@ -41,6 +44,57 @@ try {
       ["receive", 100],
     ],
   );
+
+  // Force both restricted PostgreSQL sessions to reach the compare-and-swap
+  // before releasing either. This also exercises the real pooled transaction adapter.
+  const current = await readConfiguration(pool);
+  const ready = Promise.withResolvers();
+  let waiting = 0,
+    refreshed = 0;
+  const db = {
+    transaction: (work) =>
+      instance.db.transaction((tx) =>
+        work({
+          ...tx,
+          async query(sql, values) {
+            if (sql.includes("UPDATE culina_config.business_settings")) {
+              if (++waiting === 2) ready.resolve();
+              await ready.promise;
+            }
+            return tx.query(sql, values);
+          },
+        }),
+      ),
+  };
+  const edit = {
+    db,
+    verifySession: async () => ({ provider: "github", subject: actor }),
+    invalidate: async () => {
+      assert.equal((await readConfiguration(pool)).revision, 2);
+      refreshed++;
+    },
+  };
+  const results = await Promise.allSettled(
+    ["First", "Second"].map((description) =>
+      editConfiguration(edit, current.revision, {
+        ...current.settings,
+        name: "Updated " + current.settings.name,
+        website: { description },
+      }),
+    ),
+  );
+  assert.equal(waiting, 2);
+  const winner = results.findIndex((result) => result.status === "fulfilled");
+  assert.ok(winner >= 0);
+  assert.deepEqual(results[winner].value, { revision: 2, refreshed: true });
+  assert.ok(results[1 - winner].reason instanceof ConfigurationConflict);
+  assert.equal(refreshed, 1);
+  const latest = await storage();
+  assert.notEqual(latest, instance);
+  assert.equal(latest.pool, pool);
+  assert.equal(latest.config.description, ["First", "Second"][winner]);
+  assert.equal(latest.config.name, "Updated " + instance.config.name);
+  console.log("Concurrent configuration edits committed exactly one audited revision.");
 } finally {
   await pool.end();
 }

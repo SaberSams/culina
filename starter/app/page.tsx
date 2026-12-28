@@ -1,16 +1,14 @@
 import { Storefront } from "./public-shell.tsx";
-import { publicConfig } from "../lib/config.ts";
 import { storage } from "../lib/runtime.ts";
 export const dynamic = "force-dynamic";
 export default async function Home() {
-  const { name, description } = publicConfig();
-  await storage();
+  const { config } = await storage();
   return (
-    <Storefront>
+    <Storefront name={config.name} accent={config.accent}>
       <section className="store-hero">
         <p>Made with care</p>
-        <h1>{name}</h1>
-        <p>{description}</p>
+        <h1>{config.name}</h1>
+        <p>{config.description}</p>
         <a className="store-button" href="/menu">
           Explore the menu
         </a>

@@ -1,6 +1,10 @@
 import type { BusinessDashboardSettings } from "@sabersams/culina-dashboard/server";
-import type { Installation } from "@sabersams/culina-db/installation";
-import { parseBusinessSettings, upgradeBusinessSettings } from "./business-settings.ts";
+import { storagePlan } from "./configuration.ts";
+import {
+  parseBusinessSettings,
+  upgradeBusinessSettings,
+  type BusinessSettings,
+} from "./business-settings.ts";
 import {
   canonicalOrigin,
   developmentAccent,
@@ -22,9 +26,9 @@ export function resolveBusinessSettings(source: "bootstrap" | { stored: unknown 
   return parseBusinessSettings({ ...settings, theme: { ...settings.theme, accent } });
 }
 
-export function publicConfig() {
+export function publicConfig(stored: BusinessSettings) {
   const origin = canonicalOrigin();
-  const business = resolveBusinessSettings("bootstrap");
+  const business = resolveBusinessSettings({ stored });
   const { name, category, timeZone, primaryLocationId: locationId, enabledModules } = business;
   const settings: BusinessDashboardSettings = {
     name,
@@ -37,7 +41,7 @@ export function publicConfig() {
     print: business.print,
     ...(business.logo ? { logo: business.logo } : {}),
   };
-  const plan: Installation = { locationId, schema: "operations", modules: enabledModules };
+  const plan = storagePlan(business);
   return {
     origin,
     timeZone,
@@ -85,7 +89,7 @@ export function databaseUrl(key: "DATABASE_URL" | "MIGRATION_DATABASE_URL") {
   return raw;
 }
 export function authConfig() {
-  const origin = publicConfig().origin;
+  const origin = canonicalOrigin();
   return {
     clientId: value("GITHUB_CLIENT_ID"),
     clientSecret: value("GITHUB_CLIENT_SECRET"),

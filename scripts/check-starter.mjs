@@ -8,6 +8,8 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "pg";
+import { dedicatedClient } from "@sabersams/culina-db";
+import { initialize, initializeModules, provision } from "@sabersams/culina-db/migrations";
 import { exportStarter } from "./create-starter.mjs";
 
 const port = Number(process.env.CULINA_CI_PORT);
@@ -110,9 +112,36 @@ async function setup(profile, index) {
   const op = new Client({ connectionString: env.MIGRATION_DATABASE_URL });
   // Missing schema must fail closed.
   assert.throws(() => run(["run", "check:startup"], env));
-  run(["run", "db:init"], env);
   await op.connect();
   try {
+    if (index === 0) {
+      run(["run", "db:init"], env);
+    } else {
+      // Rehearse the upgrade from the previous environment-only platform.
+      const db = dedicatedClient({
+        exec: (sql) => op.query(sql),
+        query: (sql, args) => op.query(sql, args),
+      });
+      await initialize(db, { kind: "fresh", runtimeRole: runtime });
+      await provision(db, {
+        locationId: "prep",
+        locationName: "Prep room",
+        ownerGithubId: profile.owner,
+      });
+      await initializeModules(db, {
+        locationId: "prep",
+        schema: "operations",
+        modules: ["overview", "production"],
+      });
+      await op.query("INSERT INTO locations(id,name) VALUES ('past','Historical location')");
+      const operatorEnv = { ...env };
+      delete operatorEnv.OWNER_GITHUB_ID;
+      assert.throws(() => run(["run", "db:upgrade"], operatorEnv));
+      run(["run", "db:upgrade", "--", "--import-settings"], operatorEnv);
+      assert.deepEqual((await op.query("SELECT name FROM locations WHERE id='past'")).rows, [
+        { name: "Historical location" },
+      ]);
+    }
     const res = await op.query(
       "SELECT has_column_privilege($1,'manager_accounts','role','UPDATE') AS role_write, has_column_privilege($1,'manager_accounts','created_at','UPDATE') AS lock_column, has_table_privilege($1,'culina_schema_migrations','INSERT') AS ledger_write, has_schema_privilege($1,'public','CREATE') AS schema_create",
       [runtime],
@@ -123,6 +152,10 @@ async function setup(profile, index) {
   } finally {
     await op.end();
   }
+  // Neither an explicit retry nor a runtime environment can replace the saved profile.
+  env.BUSINESS_NAME = "Ignored legacy name";
+  env.STOCK_LOCATION = "other";
+  run(["run", "db:upgrade", "--", "--import-settings"], env);
   run(["run", "db:upgrade"], env);
   run(["run", "check:startup"], env);
   run(["run", "db:sample"], { ...env, ALLOW_SYNTHETIC_SEED: "yes" });
@@ -291,10 +324,10 @@ try {
       profile = profiles[i],
       other = profiles[1 - i];
     for (const [path, expected] of [
-      ["/", profile.name],
+      ["/", "Updated " + profile.name],
       ["/menu", profile.product],
       ["/schedule", profile.market],
-      ["/admin/overview", profile.name],
+      ["/admin/overview", "Updated " + profile.name],
       ["/admin/recipes", profile.product],
       ["/admin/inventory", profile.ingredient],
       ["/admin/catalog", profile.product],
@@ -335,6 +368,13 @@ try {
     const op = new Client({ connectionString: item.opConnection });
     await op.connect();
     try {
+      const history = await op.query(
+        "SELECT revision,event,actor,snapshot->>'name' AS name FROM culina_config.configuration_audit ORDER BY revision",
+      );
+      assert.deepEqual(history.rows, [
+        { revision: 1, event: "import", actor: item.operator, name: profile.name },
+        { revision: 2, event: "edit", actor: profile.owner, name: "Updated " + profile.name },
+      ]);
       await op.query("UPDATE manager_accounts SET active=false WHERE github_id=$1", [
         profile.owner,
       ]);
