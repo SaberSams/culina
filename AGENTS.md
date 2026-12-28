@@ -1,18 +1,30 @@
 # Culina development rules
 
-## Scope
+Culina is a reusable, self-hosted framework for mobile food businesses. Keep recipes and sales locations portable across installations. Market events describe where and when a business sells. The primary stock location controls inventory writes.
 
-Culina is a self-hostable food business platform with reusable TypeScript workspaces. Preserve their contracts and keep business-specific names, data, credentials and assumptions outside domain logic. Keep the persistent Next.js application, the isolated demo and the optional standalone export distinct. See the [framework decision](docs/decisions/005-framework.md).
+## Working agreements
 
-- Consult the package export maps and tests before changing public APIs. Never import private build output from another package.
-- Keep runtime and browser entry points separate from operator scripts and Node-only helpers.
-- Authorize server reads and writes; derive actors from verified sessions, not request data. Preserve database isolation, migrations, transaction scope and audit history.
-- Use synthetic fixtures and disposable databases. Never run tests against live business data.
+- **On pushback** recheck the evidence, explain the trade-off and correct mistakes. A question alone does not change the requested behavior.
+- **On blockers** diagnose the failure, try a safe alternative and continue independent work. Report the exact blocker, checks left and smallest decision needed.
+- **On long runs** checkpoint milestones and the next action in [PROGRESS.md](PROGRESS.md). Resume from the verified revision. Follow relevant CI to completion and use [DONE.md](DONE.md) for handoff.
 
-## Branches and releases
+## Roles
 
-Start work from `dev` and open a pull request into `dev`. Promotion to `main` and publication each require explicit approval. Retain SHA-256 Git support. Keep the legacy [archive policy](docs/releases.md) separate from platform delivery. Leave the candidate unchanged for unrelated work. Pushes and PRs cannot publish.
+Use only the role needed. [Architect](.agents/skills/architect/SKILL.md) designs contracts. [Builder](.agents/skills/builder/SKILL.md) implements changes. [UI reviewer](.agents/skills/ui-reviewer/SKILL.md) checks interactive flows. [QA verifier](.agents/skills/qa-verifier/SKILL.md) verifies the candidate and reports gaps.
 
-## Checks
+## Commands
 
-Run `npm ci --ignore-scripts` and `npm run check`. Use the CI PostgreSQL service for concurrency tests. Keep documentation, examples and public export maps consistent. Consult [API reference](docs/api.md), [security policy](SECURITY.md) and [contributing](CONTRIBUTING.md). Run executable examples, check relative links, and report any unrun verification. Do not restage and publish an existing package version after changing its archived README. Document compatibility, upgrades, security implications and rollback in the PR. Do not change code in documentation-only PRs except comments when necessary.
+Run from the npm workspace root with Node 22.14+ on 22.x or Node 24+. Use strict TypeScript, Next.js, React and PostgreSQL.
+
+- Before handoff run `npm ci --ignore-scripts`, then `npm run check`. This covers lint, formatting, types, workspace builds, tests, package consumers and reference checks.
+- For focused work use `npm run build`, `npm run lint` or `npm test`. Use `npm run platform:build` or `npm run demo:build` for the affected host.
+- Check relevant [CI jobs](.github/workflows/ci.yml), including PostgreSQL concurrency. Run changed examples, check relative links and report unrun checks. See [verification](docs/verification.md).
+
+## Boundaries
+
+- Branch from `dev` and open PRs into `dev`. Preserve SHA-256 Git support. Never auto-merge, change `main`, release, deploy or modify downstream applications. Each needs explicit approval.
+- Preserve [archive policy](docs/releases.md). Leave unrelated candidates alone. Never republish an existing version after archive changes. Pushes and PRs must not publish.
+- Keep credentials and business data out of code, fixtures and logs. Use synthetic fixtures and disposable databases only. Never touch live data or rewrite historical SQL or checksums.
+- Enforce [server authorization](SECURITY.md) for reads and writes. Derive actors from verified sessions. Preserve installation isolation, transaction scope, audit history and disabled data. Keep migrations operator-only.
+- Keep the [platform, demo and standalone export](docs/decisions/005-framework.md) distinct. Separate browser, server and operator imports. Check export maps and tests for [API changes](docs/api.md). Never import another package’s private output.
+- Follow [contributing](CONTRIBUTING.md). Keep docs, examples and exports aligned. Documentation-only work may change necessary comments, never behavior. Describe compatibility, upgrades, security and rollback in the PR.
