@@ -3,7 +3,7 @@ import { ImportRequired, installPlatform } from "./configuration.ts";
 import { readConfiguration } from "../lib/configuration.ts";
 import { checkInstallation } from "@sabersams/culina-db/installation";
 import { market, product, review, evidence } from "@sabersams/culina-catalog/listings";
-import { databaseUrl, ownerId, publicConfig, sampleConfig, authConfig } from "../lib/config.ts";
+import { databaseUrl, ownerId, publicConfig, sampleConfig } from "../lib/config.ts";
 import { connection, createStorage } from "../lib/storage.ts";
 
 async function main() {
@@ -15,17 +15,6 @@ async function main() {
   )
     throw Error("Unexpected database option");
   const runtime = databaseUrl("DATABASE_URL");
-  if (command === "check") {
-    authConfig();
-    const pool = connection(runtime);
-    try {
-      const { settings } = await readConfiguration(pool);
-      await checkInstallation(pool, publicConfig(settings).plan);
-    } finally {
-      await pool.end();
-    }
-    return;
-  }
   if (command === "sample") {
     // Explicit opt-in only; never run against real business databases.
     if (process.env.ALLOW_SYNTHETIC_SEED !== "yes")
@@ -141,8 +130,7 @@ async function main() {
     }
     return;
   }
-  if (command !== "init" && command !== "upgrade")
-    throw Error("Choose init, upgrade, sample or check");
+  if (command !== "init" && command !== "upgrade") throw Error("Choose init, upgrade or sample");
   const migration = databaseUrl("MIGRATION_DATABASE_URL");
   const a = new URL(runtime),
     b = new URL(migration);

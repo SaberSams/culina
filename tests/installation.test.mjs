@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { initialize, provision, initializeModules } from "@sabersams/culina-db/migrations";
-import { installationPlan, checkInstallation } from "@sabersams/culina-db/installation";
+import {
+  installationPlan,
+  checkInstallation,
+  InstallationError,
+} from "@sabersams/culina-db/installation";
 import { configureModules } from "@sabersams/culina-ui/modules";
 import { createKitchen } from "@sabersams/culina-kitchen";
 import { listingStore, product, market, review } from "@sabersams/culina-catalog/listings";
@@ -15,6 +19,7 @@ const actor = "123",
   schema = "ops";
 const plan = (...keys) => ({ locationId, schema, modules: ["overview", ...keys] });
 const full = plan("production");
+const problem = (state) => (error) => error instanceof InstallationError && error.state === state;
 const form = (values) => {
   const f = new FormData();
   for (const [key, value] of Object.entries(values)) f.set(key, value);
@@ -129,8 +134,24 @@ test("core startup is read-only and missing optional storage is never auto-insta
   await db.exec(
     "UPDATE public.culina_schema_migrations SET checksum='altered' WHERE version='002'",
   );
-  await assert.rejects(checkInstallation(reader, full), /history/);
+  await assert.rejects(checkInstallation(reader, full), problem("drifted"));
   await assert.rejects(initializeModules(db, full), /history/);
+});
+
+test("startup distinguishes incomplete and newer ledgers without changing the installation", async (t) => {
+  const db = await fresh(t);
+  await initializeModules(db, plan("catalog"));
+  await assert.rejects(checkInstallation(db, full), problem("partial"));
+  await initializeModules(db, full);
+  await db.exec(
+    "INSERT INTO ops.culina_modules(module,version,checksum) VALUES ('catalog',2,'future')",
+  );
+  await assert.rejects(checkInstallation(db, full), problem("incompatible"));
+  await db.exec(
+    "INSERT INTO culina_schema_migrations(version,checksum,origin) VALUES ('004','future','fresh')",
+  );
+  await assert.rejects(checkInstallation(db, plan()), problem("incompatible"));
+  assert.equal((await db.query("SELECT version FROM culina_schema_migrations")).rows.length, 4);
 });
 
 test("partial upgrades preserve data and run catalog, pricing and production adapters", async (t) => {
@@ -261,5 +282,5 @@ test("ownership, ledger and drift checks prevent partial upgrades", async (t) =>
   await assert.rejects(checkInstallation(db, plan("costing")), /source/);
   await db.exec("UPDATE ops.culina_modules SET checksum='wrong'");
   await assert.rejects(initializeModules(db, full), /history/);
-  await assert.rejects(checkInstallation(db, full), /history/);
+  await assert.rejects(checkInstallation(db, full), problem("drifted"));
 });

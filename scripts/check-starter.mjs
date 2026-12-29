@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -91,6 +91,92 @@ function cookie(response, name) {
   assert.ok(value, "Missing cookie " + name);
   return value.split(";")[0];
 }
+function expectReadiness(env, state) {
+  const result = spawnSync(
+    process.execPath,
+    ["--no-warnings", "--experimental-strip-types", "scripts/readiness.ts"],
+    { cwd: app, env, encoding: "utf8", timeout: 30000 },
+  );
+  assert.ifError(result.error);
+  const output = (result.stdout + result.stderr).trim();
+  const actual = /^Culina readiness \[([a-z]+)\] [^\r\n]+$/.exec(output)?.[1];
+  assert.equal(actual, state, `Expected readiness [${state}], got [${actual ?? "invalid output"}]`);
+  assert.equal(result.status, state === "ready" ? 0 : 1);
+  assert.equal(state === "ready" ? result.stderr : result.stdout, "");
+  const url = new URL(env.DATABASE_URL);
+  for (const privateValue of [
+    env.SESSION_KEY,
+    env.GITHUB_CLIENT_SECRET,
+    env.BUSINESS_NAME,
+    url.username,
+    url.password,
+    url.pathname.slice(1),
+    "culina_config",
+    "manager_accounts",
+    "operations.",
+    "public.",
+  ])
+    assert.ok(!output.includes(privateValue), "Readiness leaked installation details");
+}
+
+async function verifyReadiness(op, runtime, env) {
+  // Require successful probes even when the database itself defaults every new lease to read-only.
+  await admin.query("ALTER ROLE " + runtime + " SET default_transaction_read_only=on");
+  try {
+    expectReadiness(env, "ready");
+    expectReadiness({ ...env, VERCEL: "1", VERCEL_ENV: "preview" }, "deployment");
+    const offline = new URL(env.DATABASE_URL);
+    offline.port = String(await freePort());
+    expectReadiness({ ...env, DATABASE_URL: offline.href }, "unavailable");
+    const scenarios = [
+      [
+        "permissions",
+        "GRANT CREATE ON SCHEMA public TO " + runtime,
+        "REVOKE CREATE ON SCHEMA public FROM " + runtime,
+      ],
+      [
+        "permissions",
+        "GRANT UPDATE(role) ON manager_accounts TO " + runtime,
+        "REVOKE UPDATE(role) ON manager_accounts FROM " + runtime,
+      ],
+      [
+        "permissions",
+        "REVOKE INSERT ON recipe_cards FROM " + runtime,
+        "GRANT INSERT ON recipe_cards TO " + runtime,
+      ],
+      [
+        "drifted",
+        "UPDATE culina_config.module_activation SET enabled=false WHERE module='catalog'",
+        "UPDATE culina_config.module_activation SET enabled=true WHERE module='catalog'",
+      ],
+      [
+        "incompatible",
+        "INSERT INTO culina_config.schema_migrations(version,name,checksum) VALUES ('999','future','synthetic')",
+        "DELETE FROM culina_config.schema_migrations WHERE version='999'",
+      ],
+      [
+        "owner",
+        "UPDATE manager_accounts SET active=false WHERE role='owner'",
+        "UPDATE manager_accounts SET active=true WHERE role='owner'",
+      ],
+    ];
+    for (const [state, change, restore] of scenarios) {
+      await op.query(change);
+      try {
+        expectReadiness(env, state);
+      } finally {
+        await op.query(restore);
+      }
+    }
+    expectReadiness(env, "ready");
+    console.log(
+      "Read-only readiness, permission changes, activation drift, compatibility and redaction passed.",
+    );
+  } finally {
+    await admin.query("ALTER ROLE " + runtime + " RESET default_transaction_read_only");
+  }
+}
+
 async function setup(profile, index) {
   const name = "starter_" + nonce + "_" + index;
   const operator = name + "_op",
@@ -123,12 +209,15 @@ async function setup(profile, index) {
     GITHUB_CLIENT_SECRET: randomBytes(32).toString("hex"),
   };
   const op = new Client({ connectionString: env.MIGRATION_DATABASE_URL });
-  // Missing schema must fail closed.
-  assert.throws(() => run(["run", "check:startup"], env));
+  const runtimeEnv = { ...env };
+  delete runtimeEnv.MIGRATION_DATABASE_URL;
+  delete runtimeEnv.OWNER_GITHUB_ID;
+  expectReadiness(runtimeEnv, "empty");
   await op.connect();
   try {
     if (index === 0) {
       run(["run", "db:init"], env);
+      await verifyReadiness(op, runtime, runtimeEnv);
     } else {
       // Rehearse the upgrade from the previous environment-only platform.
       const db = dedicatedClient({
@@ -136,6 +225,7 @@ async function setup(profile, index) {
         query: (sql, args) => op.query(sql, args),
       });
       await initialize(db, { kind: "fresh", runtimeRole: runtime });
+      expectReadiness(runtimeEnv, "partial");
       await provision(db, {
         locationId: "prep",
         locationName: "Prep room",
@@ -170,13 +260,11 @@ async function setup(profile, index) {
   env.STOCK_LOCATION = "other";
   run(["run", "db:upgrade", "--", "--import-settings"], env);
   run(["run", "db:upgrade"], env);
-  run(["run", "check:startup"], env);
+  runtimeEnv.BUSINESS_NAME = env.BUSINESS_NAME;
+  runtimeEnv.STOCK_LOCATION = env.STOCK_LOCATION;
+  run(["run", "check:startup"], runtimeEnv);
   run(["run", "db:sample"], { ...env, ALLOW_SYNTHETIC_SEED: "yes" });
   assert.throws(() => run(["run", "db:sample"], { ...env, ALLOW_SYNTHETIC_SEED: "yes" }));
-  // Migration and owner credentials must not be present in runtime.
-  const runtimeEnv = { ...env };
-  delete runtimeEnv.MIGRATION_DATABASE_URL;
-  delete runtimeEnv.OWNER_GITHUB_ID;
   execFileSync(
     process.execPath,
     [

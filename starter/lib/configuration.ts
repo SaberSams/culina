@@ -38,6 +38,8 @@ export function storagePlan(settings: BusinessSettings): Installation {
   return plan;
 }
 
+export class InvalidConfiguration extends Error {}
+
 /** Read the head, snapshot and activation set at one PostgreSQL statement snapshot. */
 export async function readConfiguration(session: Pick<Session, "query">) {
   const { rows } = await session.query(
@@ -63,18 +65,23 @@ export async function readConfiguration(session: Pick<Session, "query">) {
     !Number.isSafeInteger(row.revision) ||
     row.revision < 1
   )
-    throw Error("Missing or incompatible business configuration");
-  const settings = parseBusinessSettings(row.snapshot);
-  // Validate the saved plan even on a warm worker. During operator setup the
-  // physical stores may still be pending, so this check must be side-effect free.
-  storagePlan(settings);
+    throw new InvalidConfiguration("Missing or incompatible business configuration");
+  let settings: BusinessSettings;
+  try {
+    settings = parseBusinessSettings(row.snapshot);
+    // Validate the saved plan even on a warm worker. During operator setup the
+    // physical stores may still be pending, so this check must be side-effect free.
+    storagePlan(settings);
+  } catch (cause) {
+    throw new InvalidConfiguration("Invalid saved business settings", { cause });
+  }
   const flags = row.activation as Record<string, unknown> | null;
   if (
     !flags ||
     Object.keys(flags).length !== modules.length ||
     modules.some((key) => flags[key] !== settings.enabledModules.includes(key))
   )
-    throw Error("Inconsistent module activation");
+    throw new InvalidConfiguration("Inconsistent module activation");
   return Object.freeze({ revision: row.revision, settings });
 }
 

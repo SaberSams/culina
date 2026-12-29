@@ -22,6 +22,12 @@ CULINA_CI_PORT=5432 node scripts/check-postgres.mjs
 
 Replace 5432 with the actual mapped local port.
 
+## Installation readiness
+
+After the shared build run `node --test tests/readiness.test.mjs tests/installation.test.mjs`. The [readiness tests](../tests/readiness.test.mjs) reject previews and malformed settings before connecting. They also verify transaction order, target mismatches, history classification, fixed messages, rollback and connection disposal. The installation tests use disposable PGlite storage to distinguish incomplete, newer and altered ledgers.
+
+Both [PostgreSQL host checks](../scripts/check-starter.mjs) exercise the [startup command](platform.md#check-installation-readiness) on an empty target, a partially installed core, a fresh install and a legacy upgrade. The fresh fixture defaults the runtime login to read-only, simulates an unavailable endpoint, changes grants, activation, history and owner availability with the operator and restores each change. Check exit status, output stream, redaction and recovery to `ready`. The fixture changes belong only on the disposable service.
+
 ## Persistent application checks
 
 Use a clean, disposable checkout without local environment files. After the root installation and shared build, point `CULINA_CI_PORT` only at the disposable loopback PostgreSQL service described above. The script creates synthetic roles and databases and drops its own test databases afterward. Never supply real credentials.

@@ -15,7 +15,7 @@
     "db:init": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/database.ts init",
     "db:upgrade": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/database.ts upgrade",
     "db:sample": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/database.ts sample",
-    "check:startup": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/database.ts check"
+    "check:startup": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/readiness.ts"
   },
   "dependencies": {
     "@sabersams/culina-costing": "0.1.0-rc.1",
