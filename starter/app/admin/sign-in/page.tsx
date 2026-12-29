@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Sign in · Administration" };
 
 function guidance(reason: string | string[] | undefined) {
   switch (reason) {

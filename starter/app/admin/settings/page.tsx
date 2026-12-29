@@ -7,6 +7,7 @@ import { frameworkVersion } from "../../../lib/version.ts";
 import "./settings.css";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Business settings · Dashboard" };
 const messages = {
   image:
     "Use a single PNG or JPEG up to 2 MiB, 4096 pixels per side and 8 million pixels total. Provide a short description instead of a filename.",
@@ -47,11 +48,12 @@ export default async function Settings({
       </>
     );
   }
-  function submit(label: string) {
+  function submit(label: string, subject: string) {
     return (
       <>
         <label className="choice">
-          <input required type="checkbox" name="confirm" value="yes" />I confirm this change
+          <input required type="checkbox" name="confirm" value="yes" />
+          Confirm {subject}
         </label>
         <button type="submit">{label}</button>
       </>
@@ -92,7 +94,12 @@ export default async function Settings({
           ) : (
             <input type="hidden" name="status" value="active" />
           )}
-          {submit(member ? "Update access" : "Grant access")}
+          {member
+            ? submit(
+                "Update access for GitHub " + member.id,
+                "access changes for GitHub " + member.id,
+              )
+            : submit("Grant access", "new account access")}
         </fieldset>
       </form>
     );
@@ -131,7 +138,7 @@ export default async function Settings({
           <a href="#modules">Modules</a>
           <a href="#accounts">Access</a>
         </nav>
-        <div id="profile">
+        <div id="profile" tabIndex={-1}>
           <DashboardPanel title="Business profile">
             <form method="post" action={path + "/save"}>
               <p>
@@ -206,11 +213,11 @@ export default async function Settings({
                   <input name="address" maxLength={300} defaultValue={s.contact.address} />
                 </label>
               </div>
-              {submit("Save profile")}
+              {submit("Save profile", "business profile changes")}
             </form>
           </DashboardPanel>
         </div>
-        <div id="themes">
+        <div id="themes" tabIndex={-1}>
           <DashboardPanel title="Storefront themes">
             <p>
               <strong>Live theme · {storefrontPresets[currentPreset].label}</strong>
@@ -230,7 +237,7 @@ export default async function Settings({
             </div>
           </DashboardPanel>
         </div>
-        <div id="branding">
+        <div id="branding" tabIndex={-1}>
           <DashboardPanel title="Public images">
             <p>
               Confirmed uploads go live immediately. Use a PNG or JPEG up to 2 MiB, 4096 pixels per
@@ -267,12 +274,15 @@ export default async function Settings({
                           }
                         />
                       </label>
-                      {submit(current ? "Replace image" : "Publish image")}
+                      {submit(
+                        (current ? "Replace " : "Publish ") + label.toLowerCase(),
+                        label.toLowerCase() + " publication",
+                      )}
                     </form>
                     {current && (
                       <form method="post" action={path + "/save"}>
                         {hidden("remove-" + slot, revision)}
-                        {submit("Remove image")}
+                        {submit("Remove " + label.toLowerCase(), label.toLowerCase() + " removal")}
                       </form>
                     )}
                   </section>
@@ -281,7 +291,7 @@ export default async function Settings({
             </div>
           </DashboardPanel>
         </div>
-        <div id="modules">
+        <div id="modules" tabIndex={-1}>
           <DashboardPanel title="Modules">
             <p>
               Overview is required. Hiding a module blocks its screens and commands but keeps data
@@ -303,11 +313,11 @@ export default async function Settings({
                   {moduleRegistry[id].label}
                 </label>
               ))}
-              {submit("Save modules")}
+              {submit("Save modules", "module changes")}
             </form>
           </DashboardPanel>
         </div>
-        <div id="accounts">
+        <div id="accounts" tabIndex={-1}>
           <DashboardPanel title="User access">
             <p>
               Verify the numeric GitHub ID before granting access. Owners can change all settings

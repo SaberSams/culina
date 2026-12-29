@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-async function until(read, description, attempts = 100) {
+export async function until(read, description, attempts = 100) {
   for (let i = 0; i < attempts; i++) {
     const result = await read();
     if (result) return result;
@@ -14,11 +14,92 @@ async function until(read, description, attempts = 100) {
   }
   throw Error("Timed out: " + description);
 }
+
+// 640 and 320 CSS pixels reproduce the available width at 200% and 400% on a 1280px window.
+export const reviewWidths = [1280, 820, 390, 640, 320];
+export async function keyPress(call, key, shift = false) {
+  const code = { Tab: 9, Enter: 13, ArrowRight: 39 }[key];
+  assert.ok(code, "Unrecognized test key");
+  for (const type of ["rawKeyDown", "keyUp"])
+    await call("Input.dispatchKeyEvent", {
+      type,
+      key,
+      code: key,
+      windowsVirtualKeyCode: code,
+      modifiers: shift ? 8 : 0,
+    });
+}
+
+export async function checkSkip({ call, evaluate }, link) {
+  await keyPress(call, "Tab");
+  assert.ok(
+    await evaluate(`(() => {
+    const a = document.activeElement;
+    return a.matches("${link}:focus-visible") && getComputedStyle(a).clipPath === "none"
+      && getComputedStyle(a).outlineStyle !== "none" && a.getBoundingClientRect().height >= 44;
+  })()`),
+    "Visible skip link " + link,
+  );
+  await keyPress(call, "Enter");
+  await until(
+    () => evaluate('document.activeElement === document.querySelector("main")'),
+    "skip link focus on main",
+    15,
+  );
+}
+
+/** Check the computed accessibility tree as well as the DOM. Never log field values. */
+export async function checkSemantics({ call, evaluate, target }) {
+  const { nodes } = await call("Accessibility.getFullAXTree");
+  const exposed = nodes.filter((node) => !node.ignored);
+  const roles = (name) => exposed.filter((node) => node.role?.value === name);
+  const titles = roles("heading").filter((node) =>
+    node.properties.some((p) => p.name === "level" && p.value.value === 1),
+  );
+  assert.equal(roles("main").length, 1, target + " main landmark");
+  assert.equal(titles.length, 1, target + " page heading");
+  assert.ok(titles[0].name?.value?.trim(), target + " heading name");
+  for (const role of [
+    "navigation",
+    "complementary",
+    "link",
+    "button",
+    "textbox",
+    "searchbox",
+    "combobox",
+    "checkbox",
+    "radio",
+    "ColorWell",
+  ]) {
+    assert.ok(
+      roles(role).every((node) => node.name?.value?.trim()),
+      target + " unnamed " + role,
+    );
+  }
+  assert.ok(
+    await evaluate(`[...document.querySelectorAll("input:not([type=hidden]),textarea,select")].every(el =>
+    el.labels?.length || el.getAttribute("aria-label") || el.getAttribute("aria-labelledby")?.split(/\\s+/).every(id=>document.getElementById(id)))`),
+    target + " field label",
+  );
+  assert.ok(
+    await evaluate(`[...document.querySelectorAll(".culina-table")].every(node =>
+    node.tabIndex===0 && node.getAttribute("role")==="region" &&
+    node.getAttribute("aria-label")===node.querySelector("caption")?.textContent)`),
+    target + " keyboard table region",
+  );
+}
+
 export async function browserCheck(
   url,
   paths,
   inspect,
-  { chrome = process.env.CULINA_CHROME, prepare, storefront = false } = {},
+  {
+    chrome = process.env.CULINA_CHROME,
+    prepare,
+    storefront = false,
+    widths = [1280, 820, 390],
+    reducedMotion = false,
+  } = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), "culina-chrome-"));
   const browser = spawn(
@@ -109,7 +190,7 @@ export async function browserCheck(
     }
     if (prepare) await prepare(call);
     const selector = storefront ? ".storefront" : ".culina-dashboard";
-    for (const width of [1280, 820, 390]) {
+    for (const width of widths) {
       await call("Emulation.setDeviceMetricsOverride", {
         width,
         height: 900,
@@ -119,6 +200,11 @@ export async function browserCheck(
       for (const path of paths) {
         const target = url + "/" + path;
         exceptions.length = 0;
+        if (reducedMotion)
+          await call("Emulation.setEmulatedMedia", {
+            media: "screen",
+            features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+          });
         await call("Page.navigate", { url: target });
         await until(
           () =>
@@ -134,6 +220,13 @@ export async function browserCheck(
           `({viewport:innerWidth,scroll:document.documentElement.scrollWidth,active:document.querySelectorAll(".culina-navigation [aria-current=page]").length,mode:document.querySelector(".culina-navigation")&&getComputedStyle(document.querySelector(".culina-navigation")).flexDirection})`,
         );
         assert.equal(measured.viewport, width);
+        if (reducedMotion) {
+          assert.ok(
+            await evaluate(`matchMedia("(prefers-reduced-motion: reduce)").matches &&
+            document.getAnimations().every(a=>a.playState!=="running")`),
+            path + " reduced motion",
+          );
+        }
         assert.ok(
           measured.scroll <= width + 1,
           path + " overflows " + width + ": " + measured.scroll,
@@ -146,7 +239,14 @@ export async function browserCheck(
         assert.deepEqual(exceptions, [], path + " browser exceptions");
       }
     }
-    console.log("Chromium checked " + paths.length + " screens at 1280, 820 and 390 CSS pixels");
+    console.log(
+      "Chromium checked " +
+        paths.length +
+        " screens at " +
+        widths.join(", ") +
+        " CSS pixels" +
+        (reducedMotion ? " with reduced motion" : ""),
+    );
   } finally {
     socket?.close();
     browser.kill();

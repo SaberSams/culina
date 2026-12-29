@@ -15,6 +15,12 @@
   gap: 0.5rem;
   min-width: 0;
   align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.owner-settings :is(a, button, legend, label) {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .owner-settings fieldset {
   border: 1px solid #a7bdb4;
@@ -45,8 +51,12 @@
   padding-inline: 0.4rem;
 }
 .owner-settings input[type="checkbox"] {
+  flex: none;
   width: 1.35rem;
   height: 1.35rem;
+}
+.owner-settings [tabindex="-1"] {
+  scroll-margin-block: 1rem;
 }
 .owner-settings a {
   color: #164537;

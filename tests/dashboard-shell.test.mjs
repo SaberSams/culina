@@ -121,6 +121,9 @@ test("shell exposes landmarks, skip target, accessible status and non-inert reco
   assert.equal(shell.match(/<h1\b/g)?.length, 1);
   const skip = shell.match(/class="culina-skip" href="#([^"]+)"/);
   assert.ok(skip && shell.includes('id="' + skip[1] + '" tabindex="-1"'));
+  assert.ok(
+    shell.includes('</nav><main class="admin-content" id="' + skip[1] + '" tabindex="-1">'),
+  );
   assert.match(shell, /<nav aria-label="Business management"/);
   assert.match(shell, /aria-current="page"/);
   assert.match(shell, /data-page-state="empty"/);

@@ -7,18 +7,37 @@
   overflow-wrap: anywhere;
   font-family: system-ui, sans-serif;
   padding: 1.5rem clamp(1rem, 6vw, 6rem);
+  position: relative;
+}
+.storefront,
+.storefront * {
+  box-sizing: border-box;
 }
 .storefront a {
   display: inline-flex;
   align-items: center;
   min-width: 44px;
+  max-width: 100%;
   min-height: 44px;
   color: inherit;
   text-underline-offset: 0.22em;
 }
-.storefront a:focus-visible {
+.storefront a:focus-visible,
+.storefront main:focus-visible,
+.admin-exit :focus-visible {
   outline: 3px solid #1556be;
   outline-offset: 3px;
+}
+.storefront .store-skip {
+  position: absolute;
+  inset: 0.65rem auto auto 1rem;
+  z-index: 1;
+  background: white;
+  color: #192237;
+  padding: 0.75rem;
+}
+.store-skip:not(:focus) {
+  clip-path: inset(50%);
 }
 .store-nav {
   display: flex;
@@ -93,6 +112,13 @@
   align-items: center;
   gap: 1rem;
   padding: 1rem;
+}
+.admin-exit :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 0.75rem;
+  font: inherit;
 }
 .admin-top a[href="/admin/settings"] {
   display: inline-flex;

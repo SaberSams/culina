@@ -12,7 +12,14 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "pg";
 import { dedicatedClient } from "@sabersams/culina-db";
 import { initialize, initializeModules, provision } from "@sabersams/culina-db/migrations";
-import { browserCheck } from "../reference/browser.mjs";
+import {
+  browserCheck,
+  checkSemantics,
+  checkSkip,
+  keyPress,
+  reviewWidths,
+  until,
+} from "../reference/browser.mjs";
 import { exportStarter } from "./create-starter.mjs";
 
 const port = Number(process.env.CULINA_CI_PORT);
@@ -268,7 +275,8 @@ function luminance(rgb) {
   return r * 0.2126 + g * 0.7152 + b * 0.0722;
 }
 async function checkContrast(evaluate) {
-  const colors = await evaluate(`[".storefront",".store-button"].flatMap(selector=>{
+  const colors =
+    await evaluate(`[".storefront",".store-button",".website-preview",".owner-settings button",".culina-navigation",".culina-navigation [aria-current]", "#feedback"].flatMap(selector=>{
     const node=document.querySelector(selector);
     if(!node)return [];
     const style=getComputedStyle(node);
@@ -278,7 +286,7 @@ async function checkContrast(evaluate) {
     const values = pair.map(luminance);
     assert.ok(
       (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05) >= 4.5,
-      "Public text contrast",
+      "Foreground and background contrast",
     );
   }
 }
@@ -290,27 +298,26 @@ async function checkLayout(item, storefront, branded = false) {
   if (!storefront) {
     await browserCheck(
       url,
-      ["admin/settings"],
-      async ({ call, evaluate }) => {
+      ["admin/settings", "admin/sign-in?denied=1"],
+      async ({ call, evaluate, target }) => {
+        await checkSemantics({ call, evaluate, target });
+        await checkContrast(evaluate);
+        const signIn = target.includes("sign-in");
         assert.ok(
           await evaluate(
-            '!document.querySelector("form") && document.querySelector("h1").textContent==="Settings unavailable"',
+            signIn
+              ? '!!document.querySelector("[role=alert]")'
+              : '!document.querySelector("form") && document.querySelector("h1").textContent==="Settings unavailable"',
           ),
         );
-        for (const type of ["rawKeyDown", "keyUp"])
-          await call("Input.dispatchKeyEvent", {
-            type,
-            key: "Tab",
-            code: "Tab",
-            windowsVirtualKeyCode: 9,
-          });
+        await keyPress(call, "Tab");
         assert.ok(
           await evaluate(
             'document.activeElement.matches(".store-button:focus-visible") && document.activeElement.getBoundingClientRect().height>=44',
           ),
         );
       },
-      { chrome, storefront: true },
+      { chrome, storefront: true, widths: reviewWidths, reducedMotion: true },
     );
   }
   const paths = storefront
@@ -333,6 +340,12 @@ async function checkLayout(item, storefront, branded = false) {
     url,
     paths,
     async ({ call, evaluate, target }) => {
+      await checkSemantics({ call, evaluate, target });
+      await checkContrast(evaluate);
+      assert.ok(
+        await evaluate('document.title && document.title !== "Food business"'),
+        target + " route title",
+      );
       const links = await evaluate(
         '[...document.querySelectorAll(".store-nav a, .culina-navigation a")].map(a=>({path:a.pathname,width:a.getBoundingClientRect().width,height:a.getBoundingClientRect().height}))',
       );
@@ -347,17 +360,33 @@ async function checkLayout(item, storefront, branded = false) {
           ),
         );
         if (target.includes("result=")) {
-          assert.ok(await evaluate('!!document.querySelector("#feedback")'));
+          const role = target.includes("result=saved") ? "status" : "alert";
+          assert.equal(
+            await evaluate('document.querySelector("#feedback")?.getAttribute("role")'),
+            role,
+          );
+          await until(
+            () => evaluate('document.activeElement.id==="feedback"'),
+            "feedback focus",
+            15,
+          );
           return;
         }
-        for (const type of ["rawKeyDown", "keyUp"])
-          await call("Input.dispatchKeyEvent", {
-            type,
-            key: "Tab",
-            code: "Tab",
-            windowsVirtualKeyCode: 9,
-          });
-        assert.ok(await evaluate('document.activeElement.matches(".culina-skip:focus-visible")'));
+        await checkSkip({ call, evaluate }, ".culina-skip");
+        if (target.endsWith("/admin/settings")) {
+          assert.ok(
+            await evaluate(`(() => {
+            const labels = [...document.querySelectorAll('input[name=confirm]')].map(n=>n.labels[0].textContent.trim());
+            return labels.length>3 && new Set(labels).size===labels.length;
+          })()`),
+          );
+          await keyPress(call, "Tab");
+          assert.equal(await evaluate("document.activeElement.hash"), "#profile");
+          await keyPress(call, "Enter");
+          await until(() => evaluate('document.activeElement.id==="profile"'), "profile jump", 15);
+          await keyPress(call, "Tab");
+          assert.equal(await evaluate("document.activeElement.name"), "name");
+        }
         return;
       }
       if (target.endsWith("/admin/overview"))
@@ -369,7 +398,6 @@ async function checkLayout(item, storefront, branded = false) {
       const hrefs = links.map((link) => link.path);
       if (storefront) {
         assert.deepEqual(hrefs, ["/", "/menu", "/schedule", "/admin"]);
-        await checkContrast(evaluate);
         if (branded) {
           const images = await evaluate(
             'Array.from(document.querySelectorAll(".storefront img"),n=>n.naturalWidth>0 && !!n.alt)',
@@ -393,23 +421,15 @@ async function checkLayout(item, storefront, branded = false) {
           target,
         );
       }
-      for (const type of ["rawKeyDown", "keyUp"])
-        await call("Input.dispatchKeyEvent", {
-          type,
-          key: "Tab",
-          code: "Tab",
-          windowsVirtualKeyCode: 9,
-        });
-      assert.ok(
-        await evaluate(
-          storefront
-            ? 'document.activeElement.matches(".store-brand:focus-visible")'
-            : 'document.activeElement.matches(".culina-skip:focus-visible")',
-        ),
-        target + " keyboard focus",
-      );
+      await checkSkip({ call, evaluate }, storefront ? ".store-skip" : ".culina-skip");
     },
-    { chrome, storefront, prepare: storefront ? undefined : prepare },
+    {
+      chrome,
+      storefront,
+      prepare: storefront ? undefined : prepare,
+      widths: reviewWidths,
+      reducedMotion: true,
+    },
   );
 }
 
@@ -564,9 +584,14 @@ async function checkThemes(item, other, post, profile) {
     };
     await browserCheck(
       url,
-      presets.map((id) => path.slice(1) + id),
+      [...presets, "classic"].flatMap((id) =>
+        ["home", "menu", "schedule"].map((page) => path.slice(1) + id + "&page=" + page),
+      ),
       async ({ evaluate, call, target }) => {
-        const preset = new URL(target).searchParams.get("preview");
+        const query = new URL(target).searchParams;
+        const preset = query.get("preview");
+        const page = query.get("page");
+        await checkSemantics({ call, evaluate, target });
         assert.equal(
           await evaluate('document.querySelector(".storefront").dataset.preset'),
           preset,
@@ -575,20 +600,18 @@ async function checkThemes(item, other, post, profile) {
           await evaluate('document.querySelector(".store-brand").textContent.length'),
           100,
         );
-        assert.equal(await evaluate('document.querySelector(".store-hero h1").textContent'), home);
+        assert.equal(
+          await evaluate('document.querySelector("main h1").textContent'),
+          page === "home" ? home : page === "menu" ? "Menu" : "Upcoming markets",
+        );
         assert.ok(
-          await evaluate(`[...document.querySelectorAll(".storefront img")].filter(i=>i.naturalWidth && i.alt).length===2 &&
+          await evaluate(`[...document.querySelectorAll(".storefront img")].filter(i=>i.naturalWidth && i.alt).length===${page === "home" ? 2 : 1} &&
         [...document.querySelectorAll(".website-preview a,.website-preview .choice,.website-preview button,.store-nav a")].every(n=>n.getBoundingClientRect().height>=44)`),
         );
         await checkContrast(evaluate);
-        for (const control of ["a", "input[name=confirm]", "button"]) {
-          for (const type of ["rawKeyDown", "keyUp"])
-            await call("Input.dispatchKeyEvent", {
-              type,
-              key: "Tab",
-              code: "Tab",
-              windowsVirtualKeyCode: 9,
-            });
+        const controls = preset === "classic" ? ["a"] : ["a", "input[name=confirm]", "button"];
+        for (const control of controls) {
+          await keyPress(call, "Tab");
           assert.ok(
             await evaluate(
               'document.activeElement.matches(".website-preview ' + control + ':focus-visible")',
@@ -596,8 +619,20 @@ async function checkThemes(item, other, post, profile) {
             control,
           );
         }
+        await checkSkip({ call, evaluate }, ".store-skip");
+        if (page === "home") {
+          await keyPress(call, "Tab");
+          assert.ok(
+            await evaluate(
+              'document.activeElement.matches(".store-hero .store-button:focus-visible")',
+            ),
+          );
+        }
       },
-      { chrome, storefront: true, prepare },
+      { chrome, storefront: true, prepare, widths: reviewWidths, reducedMotion: true },
+    );
+    console.log(
+      "Accessibility matrix passed for six themes across home, menu and schedule at five widths.",
     );
   }
   const first = await ownerForm(item, path + "bakery", "preset");
@@ -724,15 +759,6 @@ async function checkPageKeyboard(item) {
     process.env.CULINA_CHROME || (process.env.GITHUB_ACTIONS === "true" ? "google-chrome" : "");
   if (!chrome) return;
   const url = item.env.APP_ORIGIN;
-  async function tab(call) {
-    for (const type of ["rawKeyDown", "keyUp"])
-      await call("Input.dispatchKeyEvent", {
-        type,
-        key: "Tab",
-        code: "Tab",
-        windowsVirtualKeyCode: 9,
-      });
-  }
   const prepare = async (call) => {
     const [name, value] = item.session.split("=");
     assert.ok((await call("Network.setCookie", { name, value, url, httpOnly: true })).success);
@@ -740,22 +766,27 @@ async function checkPageKeyboard(item) {
   await browserCheck(
     url,
     ["admin/settings/pages"],
-    async ({ evaluate, call }) => {
+    async ({ evaluate, call, target }) => {
+      await checkSemantics({ call, evaluate, target });
+      await checkContrast(evaluate);
+      await checkSkip({ call, evaluate }, ".culina-skip");
       assert.ok(
         await evaluate(`[...document.querySelectorAll(".owner-settings select, .owner-settings button")]
       .every(n => n.getBoundingClientRect().height >= 44 && (n.labels?.length || n.textContent))`),
       );
       await evaluate('document.querySelector("select[name=destinations]").focus()');
       for (const name of ["menuOrder", "marketDates"]) {
-        await tab(call);
+        await keyPress(call, "Tab");
         assert.equal(await evaluate('document.querySelector("select:focus-visible")?.name'), name);
       }
-      await tab(call);
+      await keyPress(call, "Tab");
       assert.ok(
         await evaluate('document.activeElement.matches(".owner-settings button:focus-visible")'),
       );
+      await keyPress(call, "Tab", true);
+      assert.equal(await evaluate("document.activeElement.name"), "marketDates");
     },
-    { chrome, prepare },
+    { chrome, prepare, widths: reviewWidths, reducedMotion: true },
   );
   await browserCheck(
     url,
@@ -768,15 +799,17 @@ async function checkPageKeyboard(item) {
       );
       const order = ["/", "/schedule", "/menu", "/admin"];
       if (path === "/") order.push("/schedule", "/menu");
+      await keyPress(call, "Tab");
+      assert.ok(await evaluate('document.activeElement.matches(".store-skip:focus-visible")'));
       for (const expected of order) {
-        await tab(call);
+        await keyPress(call, "Tab");
         assert.equal(
           await evaluate('document.querySelector("a:focus-visible")?.pathname'),
           expected,
         );
       }
     },
-    { chrome, storefront: true },
+    { chrome, storefront: true, widths: reviewWidths, reducedMotion: true },
   );
 }
 
@@ -847,6 +880,7 @@ async function checkWebsite(item, other, post, profile) {
       url,
       [preview.slice(1), ""],
       async ({ evaluate, target, call }) => {
+        await checkSemantics({ call, evaluate, target });
         assert.ok(
           await evaluate(
             'document.querySelector(".store-visit").textContent.includes("Mill Square")',
@@ -854,22 +888,16 @@ async function checkWebsite(item, other, post, profile) {
         );
         const privateView = target.includes("preview=");
         assert.equal(await evaluate('!!document.querySelector(".website-preview")'), privateView);
-        for (const type of ["rawKeyDown", "keyUp"])
-          await call("Input.dispatchKeyEvent", {
-            type,
-            key: "Tab",
-            code: "Tab",
-            windowsVirtualKeyCode: 9,
-          });
+        await keyPress(call, "Tab");
         assert.ok(
           await evaluate(
             privateView
               ? 'document.activeElement.matches(".website-preview a:focus-visible")'
-              : 'document.activeElement.matches(".store-brand:focus-visible")',
+              : 'document.activeElement.matches(".store-skip:focus-visible")',
           ),
         );
       },
-      { chrome, storefront: true, prepare },
+      { chrome, storefront: true, prepare, widths: reviewWidths, reducedMotion: true },
     );
   }
   await checkThemes(item, other, post, profile);

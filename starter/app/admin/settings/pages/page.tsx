@@ -13,6 +13,7 @@ import "../settings.css";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
+  title: "Menu and schedule · Business settings",
   robots: { index: false, follow: false },
   referrer: "no-referrer" as const,
 };
@@ -76,7 +77,7 @@ export default async function Pages({
     const site = createStorage(pool, publicConfig(applyPageDraft(settings)));
     return (
       <>
-        <aside className="owner-settings website-preview">
+        <aside className="owner-settings website-preview" aria-label="Page preview controls">
           <strong>Private page preview · Revision {revision}</strong>
           <span>{summary(draft)}</span>
           <a href={path}>Edit page settings</a>

@@ -10,6 +10,7 @@ import "../settings.css";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
+  title: "Website content · Business settings",
   robots: { index: false, follow: false },
   referrer: "no-referrer" as const,
 };
@@ -49,7 +50,7 @@ export default async function Website({
     const pages = s.enabledModules.includes("catalog") ? s.navigation : ["home" as const];
     return (
       <>
-        <aside className="owner-settings website-preview">
+        <aside className="owner-settings website-preview" aria-label="Homepage draft controls">
           <strong>Private preview · Revision {revision}</strong>
           <a href={path}>Edit saved draft</a>
           {confirm(

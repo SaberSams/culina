@@ -1,9 +1,10 @@
 /** Maps package codes and net contents to ingredients and manages active barcodes. */
 "use client";
 import { useActionState, useState } from "react";
+import { useEditorFocus } from "./editor-focus.js";
 import type { ProductBarcode, CountIngredient } from "@sabersams/culina-kitchen";
 import { compatibleUnits } from "@sabersams/culina-core/units";
-import { Field, DataTable, type FormAction } from "./controls.js";
+import { Field, TableRegion, type FormAction } from "./controls.js";
 // Bind authorized host callbacks once at module scope so draft state survives rerenders.
 export function bindBarcodeCatalog({
   saveBarcodePackage,
@@ -29,6 +30,7 @@ export function bindBarcodeCatalog({
     const [unit, setUnit] = useState(initialItem?.preferred_unit ?? "");
     const [search, setSearch] = useState("");
     const [edit, setEdit] = useState<ProductBarcode | null>(null);
+    const { heading, remember } = useEditorFocus(edit?.barcode ?? null);
     const selected = ingredients.find((i) => i.id === ingredient);
     const options = selected
       ? compatibleUnits(selected.unit, selected.preferred_unit, selected.package_unit)
@@ -42,7 +44,6 @@ export function bindBarcodeCatalog({
       setBarcode(p.barcode);
       selectIngredient(p.ingredient_id);
       setUnit(p.package_unit);
-      window.scrollTo({ top: 0, behavior: "smooth" });
     }
     const rows = products.filter((p) =>
       [p.name, p.ingredient_name, p.barcode].some((x) =>
@@ -54,7 +55,9 @@ export function bindBarcodeCatalog({
         <section className="admin-card admin-highlight">
           <div className="admin-section-heading">
             <div>
-              <h2>{edit ? "Update container" : "Register a container"}</h2>
+              <h2 ref={heading} tabIndex={-1}>
+                {edit ? "Update container" : "Register a container"}
+              </h2>
               <p>
                 Example: scan the barcode on a 4 lb rice bag. Set quantity to <strong>4</strong> and
                 unit to <strong>lb</strong>. Every scan counts one full bag.
@@ -170,51 +173,56 @@ export function bindBarcodeCatalog({
               placeholder="Search registered containers"
             />
           </label>
-          <div className="admin-table">
-            <DataTable>
-              <thead>
-                <tr>
-                  <th>Barcode</th>
-                  <th>Container</th>
-                  <th>Ingredient</th>
-                  <th>Net quantity</th>
-                  <th>Status</th>
-                  <th>Manage</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((p) => (
-                  <tr key={p.barcode}>
-                    <td>
-                      <code>{p.barcode}</code>
-                    </td>
-                    <td>{p.name}</td>
-                    <td>{p.ingredient_name}</td>
-                    <td>
-                      {p.package_quantity} {p.package_unit}
-                    </td>
-                    <td>{p.active ? "Active" : "Disabled"}</td>
-                    <td>
+          <TableRegion caption="Packages by barcode">
+            <thead>
+              <tr>
+                <th scope="col">Barcode</th>
+                <th scope="col">Container</th>
+                <th scope="col">Ingredient</th>
+                <th scope="col">Net quantity</th>
+                <th scope="col">Status</th>
+                <th scope="col">Manage</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p) => (
+                <tr key={p.barcode}>
+                  <td>
+                    <code>{p.barcode}</code>
+                  </td>
+                  <td>{p.name}</td>
+                  <td>{p.ingredient_name}</td>
+                  <td>
+                    {p.package_quantity} {p.package_unit}
+                  </td>
+                  <td>{p.active ? "Active" : "Disabled"}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="admin-secondary"
+                      aria-label={"Edit " + p.name + " " + p.barcode}
+                      onClick={(event) => {
+                        remember(event.currentTarget, p.barcode);
+                        editProduct(p);
+                      }}
+                    >
+                      Edit
+                    </button>
+                    <form action={changeBarcodeStatus} className="admin-inline-form">
+                      <Field type="hidden" name="barcode" value={p.barcode} />
+                      <Field type="hidden" name="active" value={String(!p.active)} />
                       <button
-                        type="button"
                         className="admin-secondary"
-                        onClick={() => editProduct(p)}
+                        aria-label={(p.active ? "Disable " : "Enable ") + p.name + " " + p.barcode}
                       >
-                        Edit
+                        {p.active ? "Disable" : "Enable"}
                       </button>
-                      <form action={changeBarcodeStatus} className="admin-inline-form">
-                        <Field type="hidden" name="barcode" value={p.barcode} />
-                        <Field type="hidden" name="active" value={String(!p.active)} />
-                        <button className="admin-secondary">
-                          {p.active ? "Disable" : "Enable"}
-                        </button>
-                      </form>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-          </div>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </TableRegion>
           {!rows.length && (
             <p className="admin-empty">
               No matching packages. Register a container above to begin scanning.
