@@ -20,6 +20,8 @@ The [public shell](../starter/app/public-shell.tsx) renders a typed `PublicView`
 
 Without images the headline and text use the available space. Names wrap, the business name remains the home link and empty menus and schedules retain their availability messages. Presets use fixed contrasting text, button and focus colors. The business accent decorates edges and patterns.
 
+Press Tab to reveal **Skip to content**, then Enter to move to the main landmark. In a private preview the owner's controls come first. The same bypass works on home, menu and schedule, including the fallback theme. Keep one storefront per page and reserve the `store-content` ID for its main landmark. See the [accessibility checks](verification.md#responsive-layout-and-accessibility) before changing a layout.
+
 ## Choosing a presentation
 
 Pass a partial `ThemeOptions` object as the shell's `theme` prop. The [resolver](../starter/lib/public-theme.ts) uses the selected preset's layouts and the standard token defaults. Explicit tokens and slots take precedence. This example keeps the bakery welcome and switches listings to one column.

@@ -249,17 +249,31 @@ test("header and both heroes follow the same destinations, keyboard order and pr
   for (const profile of [truck, bakery]) {
     const input = { ...profile, pages: ["home", "schedule", "menu"] };
     const home = render(input);
-    assert.deepEqual(links(home), ["/", "/schedule", "/menu", "/admin", "/schedule", "/menu"]);
+    assert.deepEqual(links(home), [
+      "#store-content",
+      "/",
+      "/schedule",
+      "/menu",
+      "/admin",
+      "/schedule",
+      "/menu",
+    ]);
     assert.match(home, /href="\/schedule" class="store-button"/);
     assert.deepEqual(links(render({ ...input, pages: ["home", "schedule"] })), [
+      "#store-content",
       "/",
       "/schedule",
       "/admin",
       "/schedule",
     ]);
-    assert.deepEqual(links(render({ ...input, pages: ["home"] })), ["/", "/admin"]);
+    assert.deepEqual(links(render({ ...input, pages: ["home"] })), [
+      "#store-content",
+      "/",
+      "/admin",
+    ]);
     const preview = "/admin/settings/pages?preview=";
     assert.deepEqual(links(render({ ...input, pagePreview: true })), [
+      "#store-content",
       preview + "home",
       preview + "schedule",
       preview + "menu",
@@ -270,5 +284,21 @@ test("header and both heroes follow the same destinations, keyboard order and pr
     const menu = render({ ...input, view: { kind: "menu", products: [] } });
     assert.match(menu, /href="\/menu" aria-current="page"/);
     assert.equal(menu.match(/aria-current=/g).length, 1);
+  }
+});
+
+test("all storefronts provide a keyboard bypass to one main landmark, including fallback", () => {
+  for (const preset of [...Object.keys(storefrontPresets), "unknown"]) {
+    for (const view of [
+      truck.view,
+      { kind: "menu", products: [] },
+      { kind: "schedule", markets: [], timeZone: "UTC" },
+    ]) {
+      const html = render({ ...truck, theme: { preset }, view });
+      assert.match(html, /<a class="store-skip" href="#store-content">Skip to content<\/a><header/);
+      assert.match(html, /<\/header><main id="store-content" tabindex="-1">/);
+      assert.equal(html.match(/<main\b/g)?.length, 1);
+      assert.equal(html.match(/<h1\b/g)?.length, 1);
+    }
   }
 });

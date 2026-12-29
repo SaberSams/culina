@@ -248,7 +248,7 @@ export function bindEditor({
     }
     return (
       <div className="rc-layout">
-        <aside className="admin-card">
+        <aside className="admin-card" aria-label="Recipe library">
           <button className="rc-mobile" aria-expanded={browse} onClick={() => setBrowse(!browse)}>
             {browse ? "Close list" : "Find or create a recipe"} · {list.length}
           </button>

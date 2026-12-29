@@ -11,6 +11,7 @@ import "../settings.css";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
+  title: "Theme preview · Business settings",
   robots: { index: false, follow: false },
   referrer: "no-referrer" as const,
 };
@@ -38,7 +39,7 @@ export default async function ThemePreview({
   const site = createStorage(pool, config);
   return (
     <>
-      <aside className="owner-settings website-preview">
+      <aside className="owner-settings website-preview" aria-label="Theme preview controls">
         <strong>
           Private theme preview · {label} · Revision {revision}
         </strong>

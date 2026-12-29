@@ -35,7 +35,7 @@ The first mode type-checks and builds the actual source host using the root depe
 
 Run `node --test tests/request-policy.test.mjs tests/starter-deployment.test.mjs tests/configuration.test.mjs` after building. The [request matrix](../tests/request-policy.test.mjs) reuses one host across changes in access and checks navigation, metrics, direct reads, photos and every command. Verify denied calls have no protected reads, writes or invalidation. The synthetic provider suite checks expiry, revocation, changed subjects and isolation when a key and origin are reused. Two disposable databases exercise publication, withdrawal, hidden production dependencies and reactivation.
 
-In GitHub Actions both starter modes also run Chromium at 390, 820 and 1280 CSS pixels. For a local run set `CULINA_CHROME` to the Chromium executable. Check keyboard focus, navigation targets and overflow on overview and production with hidden stores, then home, menu and schedule after reactivation. HTTP checks reuse a cookie after manager and employee changes and after revocation, including private photo responses and stale direct URLs.
+In GitHub Actions both starter modes run the [responsive layout and accessibility checks](#responsive-layout-and-accessibility). For a local run set `CULINA_CHROME` to the Chromium executable. HTTP checks reuse a cookie after manager and employee changes and after revocation, including private photo responses and stale direct URLs.
 
 The [configuration suite](../tests/configuration.test.mjs) exercises fresh, pre-settings and adopted databases, interruption, failed commits, rejected changes, denied grants, two installations, historical data and invalid snapshots. It checks that a visibility change cannot hide a broken store or activate production over incompatible dependencies. After a disable, upgrade and re-enable cycle it compares recipe cards, stock history, prices, listings and a cancelled batch with its original references.
 
@@ -66,8 +66,28 @@ The [standalone reference environment](../reference/README.md) installs all eigh
 
 For [storefront themes](public-themes.md), run `node --test tests/business-settings.test.mjs tests/public-theme.test.mjs tests/configuration.test.mjs` after the workspace build. Check all five presets with minimal and full content, long names, missing images, empty listings, branding overrides and invalid presentation input. The disposable database test switches twice, restores Classic and repeats the operator upgrade after each change. It compares saved settings, image bytes, audit history, operational records and the approved market.
 
-Both source and export checks exercise signed changes, stale submissions, preview isolation and the live home, menu and schedule. Chromium opens the five private homepage previews at 390, 820 and 1280 CSS pixels with a 100-character name, published details, custom branding and both images. Check keyboard focus, touch target heights, overflow and text contrast. Review with a screen reader and physical touch device separately.
+Both source and export checks exercise signed changes, stale submissions, preview isolation and the live home, menu and schedule. Browser fixtures include a 100-character name, published details, custom branding and both images.
 
 After building the workspaces, run `node --test tests/public-pages.test.mjs tests/public-theme.test.mjs tests/catalog.test.mjs tests/configuration.test.mjs`. Check the [owner workflow](business-configuration.md#menu-schedule-and-navigation) with multiple products and same-day stops. The tests cover stale and missing approvals, changed evidence, archived recipes, clock changes, exact local closure, the next eligible date, denied reads, revision conflicts, upgrade and refresh paths.
 
-Both persistent application checks preview and publish a reordered menu and schedule, hide one page, withdraw both and verify that the second installation keeps its links. They check private URLs, forged changes, stale confirmations and cache headers. Chromium checks owner form focus, touch targets, overflow, the current destination and keyboard order through both navigation and homepage links at 390, 820 and 1280 CSS pixels. Use a physical device and screen reader separately for manual review.
+Both persistent application checks preview and publish a reordered menu and schedule, hide one page, withdraw both and verify that the second installation keeps its links. They check private URLs, forged changes, stale confirmations and cache headers.
+
+## Responsive layout and accessibility
+
+Use synthetic profiles and disposable databases. Set `CULINA_CHROME` and run `npm run check` for the packed dashboard, then run both platform checks described above. The [browser runner](../reference/browser.mjs) checks the full and reduced dashboard profiles, and the [host checks](../scripts/check-starter.mjs) cover the storefront and owner routes. The review widths are 390, 820 and 1280 CSS pixels plus 640 and 320 for the horizontal space available at 200% and 400% zoom on a 1280-pixel window.
+
+| Route and role | Finding and regression check |
+| --- | --- |
+| Home, menu and schedule, visitor and owner preview | Repeated navigation blocked a direct keyboard jump. Tab to **Skip to content** and press Enter. Focus reaches the only main landmark after the navigation. The preview matrix covers Classic and the five presets on all three pages. |
+| Dashboard, signed-in user | Navigation previously sat inside the main landmark. Check the bypass, one named level-one heading, labeled navigation, the current destination and horizontal page overflow. |
+| Inventory and purchasing, owner | Wide tables lacked a consistent keyboard entry. Tab to a named region and scroll with the arrow keys. Editing a package or supplier now focuses the editor heading without forced smooth scrolling. Clearing or cancelling returns to the original button when it remains available. Closing the ingredient editor returns to the list heading. |
+| Settings, owner | Generic confirmations were hard to distinguish. Review the profile, modules, account and image labels. Check the profile jump, website fields, menu and schedule selection with Tab and Shift+Tab, and the focused success or conflict message after a save. |
+| Settings and sign-in, signed out | Denied settings show no owner controls. Sign-in failures provide an alert. Check the first visible keyboard action on each screen. |
+
+Chromium checks computed accessibility roles and names, visible focus, selected foreground and background pairs at 4.5:1 or higher, and target sizes on navigation and editor controls. It emulates reduced motion and checks for running animations after load. Wide tables may scroll independently. The document should fit the viewport.
+
+### Hands-on review
+
+Record the revision, browser, operating system, assistive technology, width, zoom, action, expected result, observed result and retest in the PR. Use a keyboard alone, then a screen reader such as NVDA or VoiceOver. Navigate by landmarks, headings, forms and table headers. Listen for the business name, image descriptions, price and availability, event time zone and address. Confirm that draft and live content are distinguishable, notices are announced and reverse navigation works without a trap. Try actual browser zoom at 200% and 400%, reduced motion and a physical touch device.
+
+Width emulation cannot verify browser zoom controls, touch accuracy or clipping on every device. A computed accessibility tree cannot establish spoken output, announcement timing or human keyboard usability. Report any unperformed checks separately and avoid claiming conformance from automated results alone.

@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import type { Balance, Movement } from "@sabersams/culina-kitchen";
 import { compatibleUnits, formatQuantity } from "@sabersams/culina-core/units";
-import { Field, Notice, DataTable, type FormAction } from "./controls.js";
+import { Field, Notice, TableRegion, type FormAction } from "./controls.js";
 // Bind authorized host callbacks once at module scope so draft state survives rerenders.
 export function bindInventoryClient({
   saveMovement,
@@ -206,30 +206,28 @@ export function bindInventoryClient({
               />
             </label>
           </div>
-          <div className="admin-table">
-            <DataTable>
-              <thead>
-                <tr>
-                  <th>Ingredient</th>
+          <TableRegion caption="On-hand quantities by ingredient">
+            <thead>
+              <tr>
+                <th scope="col">Ingredient</th>
 
-                  <th>On hand</th>
-                  <th>Preferred unit</th>
-                  <th>Stored as</th>
+                <th scope="col">On hand</th>
+                <th scope="col">Preferred unit</th>
+                <th scope="col">Stored as</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((b) => (
+                <tr key={b.ingredient_id + ":" + b.location_id}>
+                  <td>{b.name}</td>
+
+                  <td>{formatQuantity(b.quantity, b.preferred_unit)}</td>
+                  <td>{b.preferred_unit}</td>
+                  <td>{b.unit}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {visible.map((b) => (
-                  <tr key={b.ingredient_id + ":" + b.location_id}>
-                    <td>{b.name}</td>
-
-                    <td>{formatQuantity(b.quantity, b.preferred_unit)}</td>
-                    <td>{b.preferred_unit}</td>
-                    <td>{b.unit}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-          </div>
+              ))}
+            </tbody>
+          </TableRegion>
         </section>
         <section className="admin-card">
           <h2>Transaction history</h2>
@@ -237,49 +235,49 @@ export function bindInventoryClient({
             Latest 100 movements · timestamps in UTC. Values are displayed in the current preferred
             unit; original entered values are preserved.
           </p>
-          <div className="admin-table">
-            <DataTable>
-              <thead>
-                <tr>
-                  {[
-                    "Date",
-                    "Ingredient",
-                    "Location",
-                    "Operation",
-                    "Before",
-                    "Entered",
-                    "After",
-                    "Reason",
-                  ].map((x) => (
-                    <th key={x}>{x}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((h) => (
-                  <tr key={h.id}>
-                    <td>{new Date(h.created_at).toISOString().slice(0, 16).replace("T", " ")}</td>
-                    <td>{h.name}</td>
-                    <td>{label(h.location_id)}</td>
-                    <td>{h.kind}</td>
-                    <td>
-                      {formatQuantity(h.quantity_before, h.preferred_unit)}{" "}
-                      {h.quantity_before !== null ? h.preferred_unit : ""}
-                    </td>
-                    <td>
-                      {h.entered_quantity === null
-                        ? "—"
-                        : h.entered_quantity + " " + (h.entered_unit ?? "")}
-                    </td>
-                    <td>
-                      {formatQuantity(h.quantity_after, h.preferred_unit)} {h.preferred_unit}
-                    </td>
-                    <td>{h.reason}</td>
-                  </tr>
+          <TableRegion caption="Recent inventory movements">
+            <thead>
+              <tr>
+                {[
+                  "Date",
+                  "Ingredient",
+                  "Location",
+                  "Operation",
+                  "Before",
+                  "Entered",
+                  "After",
+                  "Reason",
+                ].map((x) => (
+                  <th key={x} scope="col">
+                    {x}
+                  </th>
                 ))}
-              </tbody>
-            </DataTable>
-          </div>
+              </tr>
+            </thead>
+            <tbody>
+              {history.map((h) => (
+                <tr key={h.id}>
+                  <td>{new Date(h.created_at).toISOString().slice(0, 16).replace("T", " ")}</td>
+                  <td>{h.name}</td>
+                  <td>{label(h.location_id)}</td>
+                  <td>{h.kind}</td>
+                  <td>
+                    {formatQuantity(h.quantity_before, h.preferred_unit)}{" "}
+                    {h.quantity_before !== null ? h.preferred_unit : ""}
+                  </td>
+                  <td>
+                    {h.entered_quantity === null
+                      ? "—"
+                      : h.entered_quantity + " " + (h.entered_unit ?? "")}
+                  </td>
+                  <td>
+                    {formatQuantity(h.quantity_after, h.preferred_unit)} {h.preferred_unit}
+                  </td>
+                  <td>{h.reason}</td>
+                </tr>
+              ))}
+            </tbody>
+          </TableRegion>
           {!history.length && <p>No movements recorded.</p>}
         </section>
       </>

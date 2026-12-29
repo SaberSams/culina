@@ -174,6 +174,9 @@ export function Storefront({
       data-heading={tokens.heading}
       style={{ "--store-accent": tokens.accent } as CSSProperties}
     >
+      <a className="store-skip" href="#store-content">
+        Skip to content
+      </a>
       <header className="store-nav">
         <a
           className="store-brand"
@@ -188,7 +191,7 @@ export function Storefront({
           <a href="/admin">Admin</a>
         </nav>
       </header>
-      <main>
+      <main id="store-content" tabIndex={-1}>
         {view.kind === "home" ? (
           <>
             <div className={view.hero ? "store-feature" : undefined}>

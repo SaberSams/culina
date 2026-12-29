@@ -1,6 +1,79 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { browserCheck } from "./browser.mjs";
+import {
+  browserCheck,
+  checkSemantics,
+  checkSkip,
+  keyPress,
+  reviewWidths,
+  until,
+} from "./browser.mjs";
+
+async function checkEditFocus({ call, evaluate, target, width }) {
+  const view = new URL(target).searchParams.get("view");
+  const cancel = {
+    ingredients: "Back to ingredients",
+    barcodes: "Clear editor",
+    suppliers: "Cancel editing",
+  }[view];
+  if (!cancel) return;
+  const trigger = '.culina-table button[aria-label^="Edit "]';
+  const onTrigger = `document.activeElement === document.querySelector(${JSON.stringify(trigger)})`;
+  async function tabTo(condition, label) {
+    for (let i = 0; i < 16; i++) {
+      await keyPress(call, "Tab");
+      if (await evaluate(condition)) return;
+    }
+    assert.fail(view + " at " + width + " cannot tab to " + label);
+  }
+  await evaluate('document.querySelector(".culina-table").focus()');
+  assert.ok(
+    await evaluate('document.activeElement.matches(".culina-table")'),
+    view + " table focus",
+  );
+  if (width === 320) {
+    await keyPress(call, "ArrowRight");
+    await until(
+      () => evaluate("document.activeElement.scrollLeft > 0"),
+      "scroll " + view + " table",
+      15,
+    );
+  }
+  await tabTo(onTrigger, "Edit");
+  await keyPress(call, "Enter");
+  const cancelText = JSON.stringify(cancel);
+  await until(
+    () =>
+      evaluate(`[...document.querySelectorAll("button")].some(b=>b.textContent===${cancelText})`),
+    "activate " + view + " Edit button at " + width,
+    15,
+  );
+  await until(
+    () => evaluate('document.activeElement.matches("h2:focus-visible")'),
+    "focus " + view + " editor heading at " + width,
+    15,
+  );
+  if (view !== "ingredients")
+    assert.equal(
+      await evaluate("document.activeElement.textContent"),
+      view === "barcodes" ? "Update container" : "Edit supplier",
+    );
+  await tabTo(
+    `document.activeElement.matches("button:focus-visible") && document.activeElement.textContent===${cancelText}`,
+    cancel,
+  );
+  await keyPress(call, "Enter");
+  await until(
+    () =>
+      evaluate(
+        view === "ingredients"
+          ? 'document.activeElement.matches("h2") && document.activeElement.textContent.includes("Active ingredients")'
+          : onTrigger,
+      ),
+    "return from " + view + " editor",
+    15,
+  );
+}
 
 export async function verify(
   { url, modules, publicView, invalidations, basePath, brand, presentation, category },
@@ -75,6 +148,9 @@ export async function verify(
       shell
         ? async ({ call, evaluate, target, width }) => {
             assert.equal(await evaluate('!!document.querySelector(".culina-shell")'), true);
+            await checkSemantics({ call, evaluate, target });
+            if (target.endsWith("/overview")) await checkSkip({ call, evaluate }, ".culina-skip");
+            await checkEditFocus({ call, evaluate, target, width });
             const contrast = await evaluate(`(() => {
               const nav = document.querySelector(".culina-navigation");
               const active = nav.querySelector("[aria-current=page]");
@@ -170,6 +246,7 @@ export async function verify(
             }
           }
         : undefined,
+      shell ? { widths: reviewWidths, reducedMotion: true } : {},
     );
   else console.log("Chromium checks skipped (set CULINA_CHROME).");
   assert.match(await read("client.css"), /culina-navigation/);
