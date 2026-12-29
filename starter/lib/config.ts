@@ -1,5 +1,6 @@
 import type { BusinessDashboardSettings } from "@sabersams/culina-dashboard/server";
 import { storagePlan } from "./configuration.ts";
+import { endpoint } from "./installation.ts";
 import {
   parseBusinessSettings,
   upgradeBusinessSettings,
@@ -10,6 +11,7 @@ import {
   developmentAccent,
   hosted,
   legacyPreferences,
+  oauthEndpoints,
   pattern,
   requireProduction,
   value,
@@ -80,39 +82,15 @@ export function databaseUrl(key: "DATABASE_URL" | "MIGRATION_DATABASE_URL") {
     if (key === "MIGRATION_DATABASE_URL") throw Error("Migrations are operator-only");
   }
   const raw = value(key, undefined, 4000);
-  const url = new URL(raw);
-  if (
-    !["postgres:", "postgresql:"].includes(url.protocol) ||
-    !url.username ||
-    !url.hostname ||
-    !url.password ||
-    url.pathname.length < 2 ||
-    url.hash
-  )
-    throw Error("Invalid PostgreSQL connection: " + key);
-  // Never disable TLS on a remote connection. pg verifies certificates with verify-full.
-  if (
-    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
-    url.searchParams.get("sslmode") !== "verify-full"
-  )
-    throw Error("Remote connections require sslmode=verify-full");
-  if (
-    url.searchParams.has("options") ||
-    url.searchParams.has("sslcert") ||
-    url.searchParams.has("sslkey") ||
-    url.searchParams.has("sslrootcert")
-  )
-    throw Error("Unsupported connection parameters");
+  endpoint(raw);
   return raw;
 }
 export function authConfig() {
-  const origin = canonicalOrigin();
   return {
+    ...oauthEndpoints(),
     clientId: value("GITHUB_CLIENT_ID"),
     clientSecret: value("GITHUB_CLIENT_SECRET"),
     key: Buffer.from(pattern("SESSION_KEY", /^[a-f0-9]{64}$/i), "hex"),
-    origin,
-    callback: origin + "/auth/callback",
   };
 }
 export function ownerId() {

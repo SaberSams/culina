@@ -22,20 +22,26 @@ import {
 } from "../reference/browser.mjs";
 import { exportStarter } from "./create-starter.mjs";
 import { checkOnboarding, checkSetupDenied } from "./check-onboarding.mjs";
+import {
+  operator as providerSettings,
+  directHost,
+  registeredCallback,
+} from "../tests/fixtures/providers.mjs";
 
 const port = Number(process.env.CULINA_CI_PORT);
 assert.ok(
   Number.isInteger(port) && port > 0 && port <= 65535,
   "Explicit disposable CI PostgreSQL service required",
 );
-const admin = new Client({
+const service = {
   host: "127.0.0.1",
   port,
   user: "postgres",
   database: "culina_ci",
   password: "disposable-ci",
   statement_timeout: 15000,
-});
+};
+const admin = new Client(service);
 const direct = process.argv[2] === "--platform";
 assert.ok(process.argv.length === 2 || (direct && process.argv.length === 3));
 const directory = direct ? null : mkdtempSync(join(tmpdir(), "culina-starter-"));
@@ -343,6 +349,8 @@ async function verifyClaim(op, env, runtimeEnv, { get, beginLogin, login, denied
   issue();
   await refused(await tooEarly("owner-code"));
   await refused(await login("outsider-code"));
+  await denied(await login(null), "oauth", /GitHub sign-in did not finish/);
+  await empty();
   await denied(await login("owner-code", true), "oauth", /GitHub sign-in did not finish/);
   const superseded = await beginLogin();
   issue();
@@ -433,9 +441,22 @@ async function setup(profile, index) {
   provisioned.push(entry);
   await admin.query("CREATE ROLE " + operator + " LOGIN PASSWORD '" + opPassword + "'");
   await admin.query("CREATE ROLE " + runtime + " LOGIN PASSWORD '" + rtPassword + "'");
-  await admin.query("CREATE DATABASE " + name + " OWNER " + operator);
+  // Exercise both local ownership and the narrower grants on a provider-owned database.
+  await admin.query("CREATE DATABASE " + name + (index === 0 ? " OWNER " + operator : ""));
   await admin.query("REVOKE CONNECT ON DATABASE " + name + " FROM PUBLIC");
   await admin.query("GRANT CONNECT ON DATABASE " + name + " TO " + runtime);
+  if (index !== 0) {
+    await admin.query("GRANT CONNECT, CREATE ON DATABASE " + name + " TO " + operator);
+    const owner = new Client({ ...service, database: name });
+    await owner.connect();
+    try {
+      await owner.query("REVOKE CREATE ON SCHEMA public FROM PUBLIC");
+      await owner.query("GRANT CREATE ON SCHEMA public TO " + operator);
+      await owner.query("GRANT USAGE ON SCHEMA public TO " + operator + " WITH GRANT OPTION");
+    } finally {
+      await owner.end();
+    }
+  }
   const env = {
     ...envBase,
     CULINA_INSTALLATION_ID: randomUUID(),
@@ -503,6 +524,7 @@ async function setup(profile, index) {
     assert.match(begin.headers.getSetCookie()[0], /HttpOnly/i);
     assert.match(begin.headers.getSetCookie()[0], /SameSite=lax/i);
     const query = new URL(begin.headers.get("location")).searchParams;
+    assert.equal(query.get("redirect_uri"), env.APP_ORIGIN + "/auth/callback");
     assert.ok(!query.has("claim") && !query.has("owner"));
     const state = query.get("state");
     assert.equal(query.get("code_challenge_method"), "S256");
@@ -511,10 +533,11 @@ async function setup(profile, index) {
     return (code, wrongState = false) =>
       get(
         "/auth/callback?" +
-          new URLSearchParams({
-            code: code + "." + challenge,
-            state: wrongState ? "wrong" : state,
-          }),
+          new URLSearchParams(
+            code === null
+              ? { error: "access_denied", error_description: "provider-fixture", state }
+              : { code: code + "." + challenge, state: wrongState ? "wrong" : state },
+          ),
         stateCookie,
       );
   }
@@ -1419,6 +1442,10 @@ try {
   await admin.connect();
   if (!direct) installExport();
   run(["run", "typecheck"]);
+  run(["run", "check:providers", "--", directHost, registeredCallback], {
+    ...envBase,
+    ...providerSettings,
+  });
   // Build without production secrets or database access.
   const buildEnv = {
     ...envBase,

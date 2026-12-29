@@ -28,6 +28,12 @@ Run `node --test tests/initialization.test.mjs tests/readiness.test.mjs` after t
 
 Both PostgreSQL host modes run the [restart fixture](../tests/fixtures/starter-setup.mjs) in new processes. Stop after each committed stage, roll back provisioning before commit, reject a changed ID, owner or input profile, remove a required grant and race two retries. Verify that the runtime cannot overwrite checkpoints or read the initial owner. Check that a revoked owner remains inactive and that the setup, membership, stock and import rows remain unique. A second installation exercises first binding and explicit legacy import with historical data. The running host also rejects a changed ID on a warm worker. Use only the disposable service described above.
 
+## Provider rehearsal
+
+After `npm run build`, run `node --test tests/provider-deployment.test.mjs tests/platform-deployment.test.mjs tests/starter-deployment.test.mjs`. The [synthetic settings](../tests/fixtures/providers.mjs) exercise the offline operator command, a mismatched compute with identical database names, verified TLS options, Production-only settings, stale integration aliases and a credential-free preview. No network or provider account is required for these tests.
+
+Both [persistent application checks](#persistent-application-checks) run the command, test a GitHub `access_denied` callback before first ownership and check for an empty account table, unused claim and cleared state cookie. They exercise operator-owned and administrator-owned disposable databases with distinct restricted logins. Follow the [provider checklist](vercel-neon.md#capacity-and-remaining-verification) for the remaining live checks. Fixtures cannot confirm consent dialogs, actual variable assignments, branch creation or deletion.
+
 ## Verified first owner
 
 Run `node --test tests/initialization.test.mjs tests/installation.test.mjs tests/starter-deployment.test.mjs` after the shared build. Verify that setup migration 002 preserves a bound account and that changing only the installation UUID invalidates state and sessions.

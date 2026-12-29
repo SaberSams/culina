@@ -50,6 +50,8 @@ All three physical stores must remain intact, including those hidden from naviga
 
 ## Vercel
 
+Follow the [Vercel and Neon rehearsal](vercel-neon.md) to choose a Git connection or independent copy, provision roles, run the offline provider check, isolate previews and clean up a disposable installation. The manual local path needs no paid hosting.
+
 Import the same reviewed repository for each independently managed installation. Choose Next.js, Root Directory **starter** and enable **Include source files outside of the Root Directory**. Use the checked-in [commands](../starter/vercel.json), default output and Node 24. Keep system variables enabled. The install command changes to the repository root. The build validates production metadata before building from that root. The exported standalone app retains its own configuration.
 
 Use a dedicated project, domain, database, OAuth client, session key and owner set for each installation. Scope runtime values including `CULINA_INSTALLATION_ID` to Production. Set `APP_ORIGIN` to the canonical HTTPS origin without a trailing slash or use the Vercel production domain. Register that origin plus `/auth/callback`. Do not use deployment aliases for OAuth. The persistent build rejects previews and custom environments. Disable those builds for this project or use the sandbox in a separate project with no business credentials.
@@ -94,4 +96,4 @@ After closing the operator shell, run `npm --prefix starter run check:startup` w
 
 An exact migration history mismatch blocks startup. If the previous binary cannot read the upgraded schema, drain older processes and pause writes before the change. Restore matching code and data to an isolated target or apply a reviewed forward repair. Reconcile intervening writes before switching traffic. A domain rollback does not roll back PostgreSQL. Preserve the configuration schema and audit snapshots. The environment-only reader ignores saved edits and module choices. Use it only after verifying matching original settings and compatible access policy. Otherwise keep traffic paused for a forward repair or verified restore.
 
-Browser onboarding and automatic promotion are [planned work](https://github.com/SaberSams/culina/issues/1). Confirm provider Git import, actual permissions, TLS, callbacks and health with disposable resources before any live rollout.
+After the first owner signs in, use the guided setup in the dashboard. Promotion remains under operator control. Confirm provider Git import, actual permissions, TLS, callbacks and health with disposable resources before any live rollout.

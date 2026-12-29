@@ -72,6 +72,14 @@ An upgrade commits database changes together, then verifies access separately. A
 
 Use the root of the **exported project** as the Vercel project root. The full repository uses its own root install and build commands. The export contains the application, lockfile, archives and [Vercel configuration](vercel.json). Import the private export as Next.js with no command or output overrides. No package token is needed. The build validates deployment settings without opening a database connection.
 
+For a Neon installation, compare settings before initialization. In a trusted operator shell supply `APP_ORIGIN`, `CULINA_INSTALLATION_ID`, `DATABASE_URL` and `MIGRATION_DATABASE_URL` through the process environment. The optional check reads no local settings file. Replace the example hostname and callback with the direct compute hostname from the intended branch and the exact public callback registered with GitHub. Never pass credentials as arguments.
+
+```sh
+npm run check:providers -- ep-synthetic.us-east-2.aws.neon.example https://shop.example/auth/callback
+```
+
+The check compares the HTTPS callback, UUID format, database, distinct logins, verified TLS settings and matching direct or pooled runtime host. Use a direct operator connection. Independently verify grants, connectivity, branch identity and variable scopes. Remove additional integration credentials, including prefixed connection strings, unpooled aliases and separate database passwords. Hosted builds reject common aliases. The runtime applies the same URL restrictions as the startup check.
+
 1. Initialize storage as above. Keep the site protected until the owner signs in and startup checks pass. Keep the migration login, owner ID and seed settings off Vercel. Use only the restricted runtime role.
 2. Enable [Vercel system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables). The starter accepts Production only and rejects preview and custom environments. Keep production credentials scoped to **Production** even with these checks. Use a separate project and disposable database to rehearse a deployment.
 3. For the canonical origin, set `APP_ORIGIN` to a stable HTTPS origin or omit it to use `https://` plus `VERCEL_PROJECT_PRODUCTION_URL`. Register that exact origin plus `/auth/callback` with GitHub. Recheck the callback if you add or change domains. Deployment aliases and request headers never select the callback.

@@ -1,3 +1,6 @@
+import { hosted, requireProduction } from "./deployment.mjs";
+export { hosted, requireProduction };
+
 const env = process.env;
 export function value(key: string, fallback?: string, max = 120) {
   const result = env[key] ?? fallback ?? "";
@@ -14,29 +17,6 @@ export function pattern(key: string, regex: RegExp, fallback?: string) {
   if (!regex.test(result)) throw Error("Invalid configuration: " + key);
   return result;
 }
-// Vercel exposes the production domain in previews too. Never use it as proof of environment.
-export function requireProduction() {
-  if (
-    env.VERCEL !== "1" ||
-    env.VERCEL_ENV !== "production" ||
-    (env.VERCEL_TARGET_ENV !== undefined && env.VERCEL_TARGET_ENV !== "production")
-  )
-    throw Error("Enable Vercel system variables and deploy the persistent starter to Production");
-  if (env.CULINA_DEV_ACCENT !== undefined) throw Error("Remove local overrides from Vercel");
-  if (env.MIGRATION_DATABASE_URL || env.OWNER_GITHUB_ID || env.ALLOW_SYNTHETIC_SEED)
-    throw Error("Remove operator credentials and seed settings from Vercel");
-}
-
-export function hosted() {
-  return [
-    "VERCEL",
-    "VERCEL_ENV",
-    "VERCEL_TARGET_ENV",
-    "VERCEL_PROJECT_PRODUCTION_URL",
-    "VERCEL_URL",
-  ].some((key) => env[key] !== undefined);
-}
-
 export function canonicalOrigin() {
   const vercel = hosted();
   if (vercel) requireProduction();
@@ -59,6 +39,11 @@ export function canonicalOrigin() {
   )
     throw Error("APP_ORIGIN must be canonical HTTPS (HTTP only on loopback)");
   return origin;
+}
+
+export function oauthEndpoints() {
+  const origin = canonicalOrigin();
+  return { origin, callback: origin + "/auth/callback" };
 }
 
 /** A local preview can only change presentation. Never use this value during initialization. */
