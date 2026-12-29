@@ -50,6 +50,7 @@ export function publicConfig(stored: BusinessSettings) {
     locationId,
     accent: business.theme.accent,
     storefrontTheme: {
+      ...(business.website.preset ? { preset: business.website.preset } : {}),
       tokens: {
         accent: business.theme.accent,
         ...(business.branding

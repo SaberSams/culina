@@ -267,6 +267,21 @@ function luminance(rgb) {
     .map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4));
   return r * 0.2126 + g * 0.7152 + b * 0.0722;
 }
+async function checkContrast(evaluate) {
+  const colors = await evaluate(`[".storefront",".store-button"].flatMap(selector=>{
+    const node=document.querySelector(selector);
+    if(!node)return [];
+    const style=getComputedStyle(node);
+    return [[style.color,style.backgroundColor]];
+  })`);
+  for (const pair of colors) {
+    const values = pair.map(luminance);
+    assert.ok(
+      (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05) >= 4.5,
+      "Public text contrast",
+    );
+  }
+}
 async function checkLayout(item, storefront, branded = false) {
   const chrome =
     process.env.CULINA_CHROME || (process.env.GITHUB_ACTIONS === "true" ? "google-chrome" : "");
@@ -354,19 +369,7 @@ async function checkLayout(item, storefront, branded = false) {
       const hrefs = links.map((link) => link.path);
       if (storefront) {
         assert.deepEqual(hrefs, ["/", "/menu", "/schedule", "/admin"]);
-        const colors = await evaluate(`[".storefront",".store-button"].flatMap(selector=>{
-          const node=document.querySelector(selector);
-          if(!node)return [];
-          const style=getComputedStyle(node);
-          return [[style.color,style.backgroundColor]];
-        })`);
-        for (const pair of colors) {
-          const values = pair.map(luminance);
-          assert.ok(
-            (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05) >= 4.5,
-            "Public text contrast",
-          );
-        }
+        await checkContrast(evaluate);
         if (branded) {
           const images = await evaluate(
             'Array.from(document.querySelectorAll(".storefront img"),n=>n.naturalWidth>0 && !!n.alt)',
@@ -514,12 +517,14 @@ async function checkBranding(item, other, post) {
   assert.match((await post(await form("hero"))).headers.get("location"), /result=saved/);
   assert.equal((await home()).match(/src="\/brand\//g)?.length, 2);
   await checkLayout(item, true, true);
-  assert.match((await post(await form("remove-logo"))).headers.get("location"), /result=saved/);
-  assert.equal((await item.get(path)).status, 404);
-  assert.equal((await home()).match(/src="\/brand\//g)?.length, 1);
-  assert.match((await post(await form("remove-hero"))).headers.get("location"), /result=saved/);
-  assert.ok(!(await home()).includes("/brand/"));
-  console.log("Branding, bounded uploads, isolated WebP delivery and removal passed.");
+  return async function removeImages() {
+    assert.match((await post(await form("remove-logo"))).headers.get("location"), /result=saved/);
+    assert.equal((await item.get(path)).status, 404);
+    assert.equal((await home()).match(/src="\/brand\//g)?.length, 1);
+    assert.match((await post(await form("remove-hero"))).headers.get("location"), /result=saved/);
+    assert.ok(!(await home()).includes("/brand/"));
+    console.log("Branding, bounded uploads, isolated WebP delivery and removal passed.");
+  };
 }
 
 async function ownerForm(item, path, kind) {
@@ -530,12 +535,109 @@ async function ownerForm(item, path, kind) {
   const section = html.split('name="kind" value="' + kind + '"')[1]?.split("</form>")[0];
   assert.ok(section, kind);
   const data = new URLSearchParams({ kind, confirm: "yes" });
-  for (const key of ["revision", "proof"]) {
+  for (const key of kind === "preset" ? ["revision", "proof", "preset"] : ["revision", "proof"]) {
     const value = section.split('name="' + key + '" value="')[1]?.split('"')[0];
     assert.ok(value, key);
     data.set(key, value);
   }
   return data;
+}
+
+async function checkThemes(item, other, post, profile) {
+  const path = "/admin/settings/themes?preview=";
+  const presets = ["food-truck", "bakery", "restaurant", "cafe", "market-vendor"];
+  const url = item.env.APP_ORIGIN;
+  const home = "Draft for " + profile.name;
+  const settings = await (await item.get("/admin/settings", item.session)).text();
+  for (const id of presets) assert.ok(settings.includes('href="' + path + id + '"'));
+  for (const session of ["", other.session])
+    assert.equal((await item.get(path + "bakery", session)).status, 404);
+  for (const invalid of ["constructor", "cafe&preview=bakery", "cafe&page=admin", "cafe&draft=1"])
+    assert.equal((await item.get(path + invalid, item.session)).status, 404);
+  assert.ok((await (await item.get("/?preview=bakery")).text()).includes('data-preset="classic"'));
+  const chrome =
+    process.env.CULINA_CHROME || (process.env.GITHUB_ACTIONS === "true" ? "google-chrome" : "");
+  if (chrome && profile === profiles[0]) {
+    const prepare = async (call) => {
+      const [name, value] = item.session.split("=");
+      assert.ok((await call("Network.setCookie", { name, value, url, httpOnly: true })).success);
+    };
+    await browserCheck(
+      url,
+      presets.map((id) => path.slice(1) + id),
+      async ({ evaluate, call, target }) => {
+        const preset = new URL(target).searchParams.get("preview");
+        assert.equal(
+          await evaluate('document.querySelector(".storefront").dataset.preset'),
+          preset,
+        );
+        assert.equal(
+          await evaluate('document.querySelector(".store-brand").textContent.length'),
+          100,
+        );
+        assert.equal(await evaluate('document.querySelector(".store-hero h1").textContent'), home);
+        assert.ok(
+          await evaluate(`[...document.querySelectorAll(".storefront img")].filter(i=>i.naturalWidth && i.alt).length===2 &&
+        [...document.querySelectorAll(".website-preview a,.website-preview .choice,.website-preview button,.store-nav a")].every(n=>n.getBoundingClientRect().height>=44)`),
+        );
+        await checkContrast(evaluate);
+        for (const control of ["a", "input[name=confirm]", "button"]) {
+          for (const type of ["rawKeyDown", "keyUp"])
+            await call("Input.dispatchKeyEvent", {
+              type,
+              key: "Tab",
+              code: "Tab",
+              windowsVirtualKeyCode: 9,
+            });
+          assert.ok(
+            await evaluate(
+              'document.activeElement.matches(".website-preview ' + control + ':focus-visible")',
+            ),
+            control,
+          );
+        }
+      },
+      { chrome, storefront: true, prepare },
+    );
+  }
+  const first = await ownerForm(item, path + "bakery", "preset");
+  assert.equal((await post(first, other.env.APP_ORIGIN)).status, 403);
+  assert.equal((await post(first, url, other.session)).status, 403);
+  const forged = new URLSearchParams(first);
+  forged.set("preset", "restaurant");
+  assert.match((await post(forged)).headers.get("location"), /result=invalid/);
+  for (const id of ["bakery", "cafe", "classic"]) {
+    const form = await ownerForm(item, path + id, "preset");
+    assert.equal(form.get("preset"), id);
+    const preview = await (await item.get(path + id, item.second)).text();
+    assert.ok(preview.includes(home) && preview.includes('href="' + path + id + '&amp;page=menu"'));
+    for (const [page, marker] of [
+      ["menu", profile.product],
+      ["schedule", profile.market],
+    ]) {
+      const html = await (await item.get(path + id + "&page=" + page, item.session)).text();
+      assert.ok(html.includes(marker) && html.includes('data-preset="' + id + '"'));
+    }
+    assert.match((await post(form)).headers.get("location"), /result=saved/);
+    assert.match((await post(form)).headers.get("location"), /result=conflict/);
+    for (const [page, marker] of [
+      ["/", home],
+      ["/menu", profile.product],
+      ["/schedule", profile.market],
+    ]) {
+      const html = await (await item.get(page)).text();
+      assert.ok(html.includes(marker) && html.includes('data-preset="' + id + '"'));
+      assert.ok(
+        html.includes('data-paper="white" data-heading="serif"') &&
+          html.includes('alt="Blue bowl on a white counter"'),
+      );
+      assert.ok(!html.includes("Private theme preview"));
+    }
+    assert.ok((await (await other.get("/")).text()).includes('data-preset="classic"'));
+  }
+  console.log(
+    "Verified five theme previews, signed switches, preserved branding, isolated public pages and Classic reset.",
+  );
 }
 
 async function checkPages(item, other, post, profile) {
@@ -598,6 +700,10 @@ async function checkPages(item, other, post, profile) {
   assert.ok((await read("/menu")).includes(profile.product));
   await change(await form("pages-publish"));
   assert.deepEqual(links(await read("/")), ["schedule", "schedule"]);
+  assert.equal(
+    (await item.get("/admin/settings/themes?preview=cafe&page=menu", item.session)).status,
+    404,
+  );
   assert.equal((await item.get("/menu?preview=menu")).status, 404);
   assert.ok((await read("/schedule")).includes(profile.market));
   await change(await form("pages-withdraw"));
@@ -708,6 +814,11 @@ async function checkWebsite(item, other, post, profile) {
   assert.equal((await item.get(editor + "?role=owner", item.session)).status, 404);
   assert.ok((await (await item.get(preview, item.session)).text()).includes(marker));
   assert.ok(!(await home()).includes(marker));
+  assert.ok(
+    !(
+      await (await item.get("/admin/settings/themes?preview=bakery", item.session)).text()
+    ).includes(marker),
+  );
   assert.ok(!(await home(item, "/?preview=1")).includes(marker));
   const publish = await form("publish");
   assert.match((await post(publish)).headers.get("location"), /result=saved/);
@@ -761,6 +872,7 @@ async function checkWebsite(item, other, post, profile) {
       { chrome, storefront: true, prepare },
     );
   }
+  await checkThemes(item, other, post, profile);
   assert.match((await post(await form("withdraw"))).headers.get("location"), /result=saved/);
   assert.ok(!(await home()).includes(marker));
   assert.ok((await (await item.get(preview, item.second)).text()).includes(marker));
@@ -798,7 +910,8 @@ async function checkOwners(item, other, profile, op) {
     revision: "3",
     proof,
     confirm: "yes",
-    name: "New " + profile.name,
+    name:
+      profile === profiles[0] ? ("New " + profile.name).padEnd(100, "W") : "New " + profile.name,
     timeZone: "UTC",
     locale: "en-US",
     accent: "#146452",
@@ -826,8 +939,9 @@ async function checkOwners(item, other, profile, op) {
       (await (await item.get(route, session)).text()).includes("New " + profile.name),
       route,
     );
-  await checkBranding(item, other, post);
+  const removeImages = await checkBranding(item, other, post);
   await checkWebsite(item, other, post, profile);
+  await removeImages();
   await checkPages(item, other, post, profile);
   const clients = [
     new Client({ connectionString: item.env.DATABASE_URL }),
@@ -1046,6 +1160,10 @@ try {
           profile.owner,
         ]);
         assert.equal((await item.get("/admin/settings", item.session)).status, 404);
+        assert.equal(
+          (await item.get("/admin/settings/themes?preview=cafe", item.session)).status,
+          404,
+        );
         assert.equal(
           (await item.get("/admin/settings/website?preview=1", item.session)).status,
           404,

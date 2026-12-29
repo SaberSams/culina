@@ -5,6 +5,8 @@ import {
   assetPath,
   weekdays,
   socialProfile,
+  isStorefrontPreset,
+  type StorefrontPreset,
   type BrandImage,
   resolvePublicTheme,
   type ThemeOptions,
@@ -30,11 +32,14 @@ export type PublicView =
   | { kind: "menu"; products: readonly ProductCard[] }
   | { kind: "schedule"; timeZone: string; markets: readonly MarketCard[] };
 
-type Identity = { name: string; pages: Pages; pagePreview?: boolean };
+export type PagePreview = boolean | StorefrontPreset;
+type Identity = { name: string; pages: Pages; pagePreview?: PagePreview };
 type HeroProps = Identity & { description: string };
 
-function destination(page: PublicPage, preview = false) {
-  if (preview) return "/admin/settings/pages?preview=" + page;
+function destination(page: PublicPage, preview: PagePreview = false) {
+  if (isStorefrontPreset(preview))
+    return "/admin/settings/themes?preview=" + preview + "&page=" + page;
+  if (preview === true) return "/admin/settings/pages?preview=" + page;
   return page === "home" ? "/" : "/" + page;
 }
 
@@ -159,11 +164,12 @@ export function Storefront({
   view,
   theme,
 }: Identity & { logo?: BrandImage; view: PublicView; theme?: ThemeOptions }) {
-  const { tokens, slots } = resolvePublicTheme(theme);
+  const { preset, tokens, slots } = resolvePublicTheme(theme);
   const Hero = heroes[slots.hero];
   return (
     <div
       className="storefront"
+      data-preset={preset}
       data-paper={tokens.paper}
       data-heading={tokens.heading}
       style={{ "--store-accent": tokens.accent } as CSSProperties}
@@ -175,7 +181,7 @@ export function Storefront({
           aria-current={view.kind === "home" ? "page" : undefined}
         >
           {logo && <img src={assetPath(logo.id)} alt={logo.alt} width={64} height={64} />}
-          {name}
+          <span>{name}</span>
         </a>
         <nav aria-label="Storefront">
           <PageLinks pages={pages} pagePreview={pagePreview} active={view.kind} />

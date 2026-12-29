@@ -64,6 +64,10 @@ The [standalone reference environment](../reference/README.md) installs all eigh
 
 ## Public page settings
 
+For [storefront themes](public-themes.md), run `node --test tests/business-settings.test.mjs tests/public-theme.test.mjs tests/configuration.test.mjs` after the workspace build. Check all five presets with minimal and full content, long names, missing images, empty listings, branding overrides and invalid presentation input. The disposable database test switches twice, restores Classic and repeats the operator upgrade after each change. It compares saved settings, image bytes, audit history, operational records and the approved market.
+
+Both source and export checks exercise signed changes, stale submissions, preview isolation and the live home, menu and schedule. Chromium opens the five private homepage previews at 390, 820 and 1280 CSS pixels with a 100-character name, published details, custom branding and both images. Check keyboard focus, touch target heights, overflow and text contrast. Review with a screen reader and physical touch device separately.
+
 After building the workspaces, run `node --test tests/public-pages.test.mjs tests/public-theme.test.mjs tests/catalog.test.mjs tests/configuration.test.mjs`. Check the [owner workflow](business-configuration.md#menu-schedule-and-navigation) with multiple products and same-day stops. The tests cover stale and missing approvals, changed evidence, archived recipes, clock changes, exact local closure, the next eligible date, denied reads, revision conflicts, upgrade and refresh paths.
 
 Both persistent application checks preview and publish a reordered menu and schedule, hide one page, withdraw both and verify that the second installation keeps its links. They check private URLs, forged changes, stale confirmations and cache headers. Chromium checks owner form focus, touch targets, overflow, the current destination and keyboard order through both navigation and homepage links at 390, 820 and 1280 CSS pixels. Use a physical device and screen reader separately for manual review.

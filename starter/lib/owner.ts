@@ -1,11 +1,12 @@
 import { draftFields, draftLimit, websiteChange } from "./website.ts";
 import { changePages, pageAction, pageFields } from "./public-pages.ts";
+import { isStorefrontPreset } from "./public-theme.ts";
 import { prepareImage, type ImageEdit } from "./brand-images.ts";
 import { createHmac } from "node:crypto";
 import { resolvePrincipal, type Identity, type Lookup } from "@sabersams/culina-auth";
 import type { Database } from "@sabersams/culina-db";
 import { checkInstallation } from "@sabersams/culina-db/installation";
-import { modules, parseBusinessSettings } from "./business-settings.ts";
+import { applyStorefrontPreset, modules, parseBusinessSettings } from "./business-settings.ts";
 import {
   ConfigurationConflict,
   editConfiguration,
@@ -66,6 +67,7 @@ export async function ownerContext(context: Context) {
       const pages = pageAction(kind);
       const access = kind === "add" || kind === "access";
       const target = field("target");
+      const preset = field("preset");
       const upload = kind === "logo" || kind === "hero";
       const remove = kind === "remove-logo" || kind === "remove-hero";
       const allowed = [
@@ -73,6 +75,7 @@ export async function ownerContext(context: Context) {
         "revision",
         "proof",
         "confirm",
+        ...(kind === "preset" ? ["preset"] : []),
         ...(kind === "pages-draft" ? pageFields : []),
         ...(kind === "draft"
           ? draftFields
@@ -114,7 +117,8 @@ export async function ownerContext(context: Context) {
         revision < 0 ||
         field("revision") !== String(revision) ||
         field("confirm") !== "yes" ||
-        field("proof") !== sign(kind, revision, kind === "access" ? target : "")
+        field("proof") !==
+          sign(kind, revision, kind === "access" ? target : kind === "preset" ? preset : "")
       )
         return "invalid";
       if (access) {
@@ -159,7 +163,10 @@ export async function ownerContext(context: Context) {
       let input;
       let image: ImageEdit | undefined;
       try {
-        if (pages) {
+        if (kind === "preset") {
+          if (!isStorefrontPreset(preset)) return "invalid";
+          input = applyStorefrontPreset(settings, preset);
+        } else if (pages) {
           input = changePages(settings, kind, form);
         } else if (website) {
           input = parseBusinessSettings({

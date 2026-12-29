@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { DashboardShell } from "@sabersams/culina-dashboard";
 import { owner } from "../../../../lib/host.ts";
+import { publicConfig } from "../../../../lib/config.ts";
 import { draftLimit } from "../../../../lib/website.ts";
 import { weekdays } from "../../../../lib/public-theme.ts";
 import { Storefront } from "../../../public-shell.tsx";
@@ -61,13 +62,7 @@ export default async function Website({
           pages={pages}
           name={s.name}
           logo={s.branding?.logo}
-          theme={{
-            tokens: {
-              accent: s.theme.accent,
-              paper: s.branding?.paper ?? "cream",
-              heading: s.branding?.heading ?? "system",
-            },
-          }}
+          theme={publicConfig(s).storefrontTheme}
           view={{
             kind: "home",
             description: draft.description,

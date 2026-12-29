@@ -129,7 +129,13 @@ After the [access upgrade](database.md#owner-access-upgrade), open **Overview â†
 - Verify the numeric GitHub ID independently before granting access. Choose the target role and confirm. Promote another active owner before reducing your own access. Sessions use current membership on their next request.
 - Reload and compare after a conflict. The settings revision covers profile, branding, modules and website edits together. The roster has its own revision. If refresh fails, verify the committed values before making another change.
 
-The [public theme contract](public-themes.md) describes how the storefront uses the saved accent, validates layout choices and renders approved fields.
+### Storefront themes
+
+In **Business settings â†’ Storefront themes**, an active owner can [preview and apply a preset](public-themes.md#preview-and-switch). The preview uses the live homepage, enabled pages and approved listings, including the current order and market date filter. With Catalog disabled only the homepage is available. Public URLs cannot select a theme or access a private preview.
+
+Version 1 accepts an optional `website.preset`. Missing means Classic, regardless of business type. The signed confirmation binds the preset ID, owner, origin and settings revision. Saving changes only this selection and appends an audit revision. The host refreshes the dashboard and all public pages after commit. Branding, business type, drafts, publication status, approvals and operational data stay intact.
+
+Upgrade every reader before the first theme change. No SQL or settings import is needed. Earlier readers reject the extra field. To return to the original layout, apply Classic on the updated host. This removes `website.preset` from the current snapshot and preserves audit history. Before a code rollback, pause edits and verify the intended reader against a disposable copy, including other optional fields. If incompatible, keep a compatible build and repair forward.
 
 ### Homepage publication
 

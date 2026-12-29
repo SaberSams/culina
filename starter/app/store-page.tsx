@@ -1,13 +1,13 @@
 import { notFound } from "next/navigation";
 import type { PublicPage } from "../lib/business-settings.ts";
 import type { createStorage } from "../lib/storage.ts";
-import { Storefront, type PublicView } from "./public-shell.tsx";
+import { Storefront, type PagePreview, type PublicView } from "./public-shell.tsx";
 
 // The caller selects a trusted installation. Only the authenticated editor builds a preview.
 export async function renderStorePage(
   { config, pages, publicView }: ReturnType<typeof createStorage>,
   kind: PublicPage,
-  pagePreview = false,
+  pagePreview: PagePreview = false,
 ) {
   if (!pages.includes(kind)) notFound();
   let view: PublicView;

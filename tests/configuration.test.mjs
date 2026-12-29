@@ -1003,3 +1003,137 @@ test("owners publish a revision of page choices without changing homepage or lis
   ]);
   assert.equal((await audit(db)).length, 4);
 });
+
+test("signed preset switches and operator upgrades preserve branding, drafts and approved markets", async (t) => {
+  preferences(t);
+  delete process.env.CULINA_DEV_ACCENT;
+  const { default: sharp } = await import("sharp");
+  const { prepareImage, publicImage } = await import("../starter/lib/brand-images.ts");
+  const { ownerContext } = await import("../starter/lib/owner.ts");
+  const db = await database(t);
+  await installPlatform(db, runtime, init);
+  const { settings } = await readConfiguration(db);
+  const png = await sharp({ create: { width: 20, height: 10, channels: 3, background: "green" } })
+    .png()
+    .toBuffer();
+  const image = await prepareImage(
+    "logo",
+    new File([png], "mill.png", { type: "image/png" }),
+    "Green mill",
+  );
+  const { id, alt, bytes } = image.upload;
+  const published = {
+    headline: "Mill mornings",
+    description: "Fresh bread",
+    contact: { email: "shop@example.test" },
+    locations: ["Main Hall"],
+    hours: [{ day: 3, opens: "07:00", closes: "10:00" }],
+    social: {},
+    timeZone: "UTC",
+  };
+  await editConfiguration(
+    editor(db, owner, () => {}),
+    1,
+    {
+      ...settings,
+      businessType: "bakery",
+      navigation: ["home", "schedule", "menu"],
+      branding: { logo: { id, alt }, paper: "white", heading: "serif" },
+      website: {
+        ...settings.website,
+        published,
+        draft: { ...published, headline: "Private changes" },
+        listings: { menuOrder: "name", marketDates: "next" },
+        pagesDraft: { navigation: ["home"], menuOrder: "category", marketDates: "all" },
+      },
+    },
+    image,
+  );
+  const before = (await readConfiguration(db)).settings;
+  const { store } = createStorage(db, publicConfig(before));
+  const event = await store.save(owner.subject, "market", {
+    name: "Spring fair",
+    address: "Town Square",
+    date: "2099-04-01",
+    start: "09:00",
+    end: "11:00",
+  });
+  await store.change(owner.subject, event, 1, { reviewed: true });
+  const records = await operationalState(db);
+  const refresh = [];
+  const context = {
+    db,
+    origin: "https://a.test",
+    key: Buffer.alloc(32),
+    verifySession: async () => owner,
+    lookup: async () => ({ role: "owner", active: true, actorId: "101" }),
+    invalidate: async () => refresh.push((await readConfiguration(db)).revision),
+  };
+  const controls = await ownerContext(context);
+  function form(revision, preset, extra = {}) {
+    const data = new FormData();
+    for (const [name, value] of Object.entries({
+      kind: "preset",
+      revision,
+      preset,
+      confirm: "yes",
+      proof: controls.sign("preset", revision, preset),
+      ...extra,
+    }))
+      data.set(name, String(value));
+    return data;
+  }
+  for (const invalid of [
+    form(2, "constructor"),
+    form(2, "cafe", { preset: "restaurant" }),
+    form(2, "bakery", { confirm: "no" }),
+    form(2, "cafe", { accent: "#123456" }),
+  ])
+    assert.equal(await controls.save(invalid), "invalid");
+  const second = await ownerContext({ ...context, origin: "https://b.test" });
+  assert.equal(await second.save(form(2, "cafe")), "invalid");
+
+  for (const [revision, preset] of [
+    [2, "food-truck"],
+    [3, "restaurant"],
+    [4, "classic"],
+  ]) {
+    const selection = form(revision, preset);
+    assert.equal(await controls.save(selection), "saved");
+    assert.equal(await controls.save(selection), "conflict");
+    const current = await readConfiguration(db);
+    assert.deepEqual(
+      current.settings,
+      preset === "classic"
+        ? before
+        : {
+            ...before,
+            website: { ...before.website, preset },
+          },
+    );
+    const history = await audit(db);
+    await installPlatform(db, runtime, upgrade);
+    assert.deepEqual(await readConfiguration(db), current);
+    assert.deepEqual(await audit(db), history);
+    assert.deepEqual(await operationalState(db), records);
+    assert.deepEqual(await publicImage(db, id), Uint8Array.from(bytes));
+    const config = publicConfig(current.settings);
+    assert.deepEqual(config.homepage, published);
+    assert.doesNotMatch(JSON.stringify(config), /Private changes/);
+    assert.equal(config.storefrontTheme.preset ?? "classic", preset);
+    assert.deepEqual(config.storefrontTheme.tokens, {
+      accent: "#225566",
+      paper: "white",
+      heading: "serif",
+    });
+    assert.equal(
+      (await createStorage(db, config).publicView("schedule")).markets[0].name,
+      "Spring fair",
+    );
+  }
+  assert.deepEqual(refresh, [3, 4, 5]);
+  assert.deepEqual(
+    (await audit(db)).map((row) => row.snapshot.website.preset),
+    [undefined, undefined, "food-truck", "restaurant", undefined],
+  );
+});
