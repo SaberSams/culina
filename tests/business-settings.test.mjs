@@ -2,9 +2,15 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import {
+  applyStorefrontPreset,
   parseBusinessSettings,
   upgradeBusinessSettings,
 } from "../starter/lib/business-settings.ts";
+import {
+  storefrontPresets,
+  resolvePublicTheme,
+  defaultTheme,
+} from "../starter/lib/public-theme.ts";
 
 const legacy = {
   schemaVersion: 0,
@@ -67,6 +73,43 @@ test("version zero imports only legacy preferences and upgrades exactly once", (
     const copy = { ...legacy };
     delete copy[key];
     assert.throws(() => upgradeBusinessSettings(copy));
+  }
+});
+
+test("storefront selection is optional, separate from business type and safe across upgrades", () => {
+  const original = parseBusinessSettings({ ...required, businessType: "bakery" });
+  assert.deepEqual(original.website, required.website);
+  assert.deepEqual(resolvePublicTheme({}), defaultTheme);
+  const expected = {
+    classic: ["classic", "grid"],
+    "food-truck": ["classic", "grid"],
+    bakery: ["centered", "grid"],
+    restaurant: ["centered", "stack"],
+    cafe: ["classic", "stack"],
+    "market-vendor": ["classic", "grid"],
+  };
+  assert.ok(Object.isFrozen(storefrontPresets));
+  assert.deepEqual(Object.keys(storefrontPresets).sort(), Object.keys(expected).sort());
+  const selected = (preset) => ({ ...original, website: { ...original.website, preset } });
+  for (const [preset, [hero, listings]] of Object.entries(expected)) {
+    const settings = selected(preset);
+    const applied = applyStorefrontPreset(original, preset);
+    assert.deepEqual(applied, preset === "classic" ? original : settings);
+    assert.deepEqual(applyStorefrontPreset(applied, "classic"), original);
+    assert.deepEqual(upgradeBusinessSettings(JSON.parse(JSON.stringify(settings))), settings);
+    assert.ok(Object.isFrozen(storefrontPresets[preset].slots));
+    const theme = resolvePublicTheme({ preset, tokens: { accent: "#aB1234", paper: "white" } });
+    assert.equal(theme.preset, preset);
+    assert.deepEqual(theme.slots, { hero, listings });
+    assert.deepEqual(theme.tokens, { ...defaultTheme.tokens, accent: "#ab1234", paper: "white" });
+  }
+  assert.deepEqual(resolvePublicTheme({ preset: "restaurant", slots: { hero: "classic" } }).slots, {
+    hero: "classic",
+    listings: "stack",
+  });
+  for (const preset of ["", "Bakery", "constructor", "__proto__", "../cafe", null, ["cafe"], {}]) {
+    assert.throws(() => parseBusinessSettings(selected(preset)), /preset/);
+    assert.equal(resolvePublicTheme({ preset, tokens: { accent: "#bb1234" } }), defaultTheme);
   }
 });
 

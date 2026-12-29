@@ -88,3 +88,9 @@ Existing descriptions stay public until publication or withdrawal. Upgrade every
 Enable Catalog and sign in as an owner. In **Business settings → Menu and schedule** choose which pages to show, their link order, the menu sort and the market dates to include. Save the private draft, check each page in preview and confirm publication. Review individual listings in Catalog. The preview and live site both use current approved products and events. Markets disappear at closing time in the business time zone. The next date option includes every remaining stop that day.
 
 Hiding a page removes its links and makes the direct URL return 404. **Withdraw public pages** hides both without changing approvals or the homepage. Preview and republish to restore eligible listings. Disabling Catalog also hides these controls. Upgrade all readers before saving page choices. Older versions reject the added optional settings. The same upgrade and rollback precautions as homepage edits apply.
+
+## Choose a storefront theme
+
+Open **Business settings → Storefront themes** as an owner. Preview Food truck, Bakery, Restaurant, Café or Market vendor. Check the homepage and any visible menu and schedule before confirming. Only published content appears in the private theme preview. Switching themes preserves your business type, colors, background, heading font, images, drafts and listings.
+
+Existing sites keep Classic. Upgrade every reader before applying another theme. No new SQL is required. Earlier readers reject the optional `website.preset` field. To remove that field from the current settings, apply Classic using the updated host. Verify reader compatibility before rolling back and retain the audit history.

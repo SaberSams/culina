@@ -1,4 +1,4 @@
-import { assetPath } from "../../../lib/public-theme.ts";
+import { assetPath, storefrontPresets } from "../../../lib/public-theme.ts";
 import { notFound } from "next/navigation";
 import { DashboardPanel, DashboardShell } from "@sabersams/culina-dashboard";
 import { moduleRegistry, moduleIds } from "@sabersams/culina-admin/registry";
@@ -37,6 +37,7 @@ export default async function Settings({
   const editor = await owner();
   if (!editor) notFound();
   const { settings: s, revision, accessRevision, members, healthy } = await editor.read();
+  const currentPreset = s.website.preset ?? "classic";
   function hidden(kind: string, version: number, target = "") {
     return (
       <>
@@ -125,6 +126,7 @@ export default async function Settings({
           {s.enabledModules.includes("catalog") && (
             <a href="/admin/settings/pages">Menu and schedule</a>
           )}
+          <a href="#themes">Storefront themes</a>
           <a href="#branding">Branding</a>
           <a href="#modules">Modules</a>
           <a href="#accounts">Access</a>
@@ -133,7 +135,7 @@ export default async function Settings({
           <DashboardPanel title="Business profile">
             <form method="post" action={path + "/save"}>
               <p>
-                The name and theme go live when saved. Manage public contact details and hours in
+                The name and colors go live when saved. Manage public contact details and hours in
                 Website content.
               </p>
               {hidden("profile", revision)}
@@ -206,6 +208,26 @@ export default async function Settings({
               </div>
               {submit("Save profile")}
             </form>
+          </DashboardPanel>
+        </div>
+        <div id="themes">
+          <DashboardPanel title="Storefront themes">
+            <p>
+              <strong>Live theme · {storefrontPresets[currentPreset].label}</strong>
+            </p>
+            <p>
+              Preview any layout with your published content. Switching keeps your business type,
+              colors, background, heading font and images. Choose Classic to restore the original
+              layout.
+            </p>
+            <div className="fields">
+              {Object.entries(storefrontPresets).map(([id, theme]) => (
+                <a className="theme-choice" key={id} href={"/admin/settings/themes?preview=" + id}>
+                  <strong>Preview {theme.label}</strong>
+                  <span>{theme.description}</span>
+                </a>
+              ))}
+            </div>
           </DashboardPanel>
         </div>
         <div id="branding">

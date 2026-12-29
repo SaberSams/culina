@@ -1,21 +1,67 @@
 /** Public presentation only. Names select reviewed code, never URLs or import paths. */
+type Slots = Readonly<{
+  hero: "classic" | "centered";
+  listings: "grid" | "stack";
+}>;
+
+function preset(
+  label: string,
+  description: string,
+  hero: Slots["hero"],
+  listings: Slots["listings"],
+) {
+  return Object.freeze({ label, description, slots: Object.freeze({ hero, listings }) });
+}
+
+// Presets choose layout and fixed CSS. The business always owns its color, paper and font.
+export const storefrontPresets = Object.freeze({
+  classic: preset("Classic", "Original layout with a simple grid of cards.", "classic", "grid"),
+  "food-truck": preset(
+    "Food truck",
+    "Bold headlines and square cards with offset shadows.",
+    "classic",
+    "grid",
+  ),
+  bakery: preset("Bakery", "Centered welcome and softly rounded cards.", "centered", "grid"),
+  restaurant: preset(
+    "Restaurant",
+    "Centered headings and a single column with fine rules.",
+    "centered",
+    "stack",
+  ),
+  cafe: preset("Café", "Warm brown details and compact, stacked listings.", "classic", "stack"),
+  "market-vendor": preset(
+    "Market vendor",
+    "Striped canopy and a grid with prominent dates.",
+    "classic",
+    "grid",
+  ),
+});
+export type StorefrontPreset = keyof typeof storefrontPresets;
+export function isStorefrontPreset(value: unknown): value is StorefrontPreset {
+  return typeof value === "string" && Object.hasOwn(storefrontPresets, value);
+}
+
 export type PublicTheme = Readonly<{
+  preset?: StorefrontPreset;
   tokens: Readonly<{
     accent: string;
     paper: "cream" | "white";
     heading: "system" | "serif";
   }>;
-  slots: Readonly<{
-    hero: "classic" | "centered";
-    listings: "grid" | "stack";
-  }>;
+  slots: Slots;
 }>;
 
-export type ThemeOptions = { readonly [K in keyof PublicTheme]?: Partial<PublicTheme[K]> };
+export type ThemeOptions = Readonly<{
+  preset?: StorefrontPreset;
+  tokens?: Partial<PublicTheme["tokens"]>;
+  slots?: Partial<Slots>;
+}>;
 
-export const defaultTheme: PublicTheme = Object.freeze({
+export const defaultTheme: Required<PublicTheme> = Object.freeze({
+  preset: "classic",
   tokens: Object.freeze({ accent: "#146452", paper: "cream", heading: "system" }),
-  slots: Object.freeze({ hero: "classic", listings: "grid" }),
+  slots: storefrontPresets.classic.slots,
 });
 
 function fields(input: unknown, keys: readonly string[]): Record<string, unknown> | null {
@@ -37,9 +83,11 @@ function fields(input: unknown, keys: readonly string[]): Record<string, unknown
 }
 
 /** Missing fields inherit defaults. Reject the entire customization on invalid input. */
-export function resolvePublicTheme(input: unknown = defaultTheme): PublicTheme {
-  const root = fields(input, ["tokens", "slots"]);
+export function resolvePublicTheme(input: unknown = defaultTheme): Required<PublicTheme> {
+  const root = fields(input, ["preset", "tokens", "slots"]);
   if (!root) return defaultTheme;
+  const { preset = defaultTheme.preset } = root;
+  if (!isStorefrontPreset(preset)) return defaultTheme;
   const tokens = fields(
     root.tokens === undefined ? {} : root.tokens,
     Object.keys(defaultTheme.tokens),
@@ -47,7 +95,7 @@ export function resolvePublicTheme(input: unknown = defaultTheme): PublicTheme {
   const slots = fields(root.slots === undefined ? {} : root.slots, Object.keys(defaultTheme.slots));
   if (!tokens || !slots) return defaultTheme;
   const { accent, paper, heading } = { ...defaultTheme.tokens, ...tokens };
-  const { hero, listings } = { ...defaultTheme.slots, ...slots };
+  const { hero, listings } = { ...storefrontPresets[preset].slots, ...slots };
   if (
     typeof accent !== "string" ||
     !/^#[a-f0-9]{6}$/i.test(accent) ||
@@ -58,6 +106,7 @@ export function resolvePublicTheme(input: unknown = defaultTheme): PublicTheme {
   )
     return defaultTheme;
   return Object.freeze({
+    preset,
     tokens: Object.freeze({ accent: accent.toLowerCase(), paper, heading }),
     slots: Object.freeze({ hero, listings }),
   });

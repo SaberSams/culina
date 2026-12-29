@@ -1,4 +1,10 @@
-import { socialProfile, assetPath, type Branding } from "./public-theme.ts";
+import {
+  socialProfile,
+  assetPath,
+  isStorefrontPreset,
+  type StorefrontPreset,
+  type Branding,
+} from "./public-theme.ts";
 import {
   configurePresentation,
   type DashboardModule,
@@ -46,6 +52,7 @@ export type BusinessSettings = DashboardPresentation &
     theme: Readonly<{ accent: string; sidebar: string }>;
     website: Readonly<{
       description: string;
+      preset?: StorefrontPreset;
       draft?: WebsiteContent;
       published?: WebsiteContent | null;
       listings?: ListingOptions;
@@ -199,13 +206,16 @@ export function parseBusinessSettings(input: unknown): BusinessSettings {
   if (typeof data.timeZone !== "string") throw Error("Missing business time zone");
   const { businessType = "other", theme = {}, navigation = pages } = data;
   const { accent = "#146452", sidebar = "#173730" } = record(theme, ["accent", "sidebar"]);
-  const { description, draft, published, listings, pagesDraft } = record(data.website, [
+  const { description, preset, draft, published, listings, pagesDraft } = record(data.website, [
     "description",
+    "preset",
     "draft",
     "published",
     "listings",
     "pagesDraft",
   ]);
+  if (preset !== undefined && !isStorefrontPreset(preset))
+    throw Error("Unsupported storefront preset");
   const primaryLocationId = text(data.primaryLocationId, 63, slug);
   const locations = list(data.locations, 100, (item) => {
     const { id, name } = record(item, ["id", "name"]);
@@ -237,6 +247,7 @@ export function parseBusinessSettings(input: unknown): BusinessSettings {
     theme: Object.freeze({ accent: text(accent, 7, color), sidebar: text(sidebar, 7, color) }),
     website: Object.freeze({
       description: text(description, 300),
+      ...(preset === undefined ? {} : { preset }),
       ...(listings === undefined ? {} : { listings: listingOptions(listings) }),
       ...(pagesDraft === undefined ? {} : { pagesDraft: pageDraft(pagesDraft) }),
       ...(draft === undefined ? {} : { draft: websiteContent(draft) }),
@@ -247,6 +258,14 @@ export function parseBusinessSettings(input: unknown): BusinessSettings {
     navigation: selection(navigation, pages, "home"),
     enabledModules: enabledModules(data.enabledModules),
   });
+}
+
+/** A preview and its confirmation must produce the same settings, including a Classic reset. */
+export function applyStorefrontPreset(settings: BusinessSettings, preset: StorefrontPreset) {
+  const website = { ...settings.website };
+  if (preset === "classic") delete website.preset;
+  else website.preset = preset;
+  return parseBusinessSettings({ ...settings, website });
 }
 
 // Version zero describes only the legacy environment preferences, never process.env itself.

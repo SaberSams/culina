@@ -1,7 +1,8 @@
 .storefront {
   --store-accent: #146452;
+  --store-ink: #23382c;
   background: #f9f6ee;
-  color: #23382c;
+  color: var(--store-ink);
   min-height: 100vh;
   overflow-wrap: anywhere;
   font-family: system-ui, sans-serif;
@@ -62,7 +63,7 @@
 }
 .storefront .store-button {
   display: inline-flex;
-  background: #23382c;
+  background: var(--store-ink);
   color: white;
   border-bottom: 4px solid var(--store-accent);
   padding: 0.8rem 1.2rem;
@@ -127,6 +128,11 @@
   flex: none;
   object-fit: contain;
 }
+.store-brand span,
+.store-hero,
+.store-card {
+  min-width: 0;
+}
 .store-feature {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
@@ -163,4 +169,110 @@
 }
 .store-visit li {
   padding-block: 0.35rem;
+}
+
+/* Presets share the same markup, reading order, brand tokens and keyboard focus. */
+.storefront[data-preset="food-truck"] {
+  --store-ink: #202932;
+}
+[data-preset="food-truck"] h1 {
+  font-weight: 900;
+  text-transform: uppercase;
+}
+[data-preset="food-truck"] :is(.store-card, .store-button) {
+  border: 2px solid var(--store-ink);
+  border-radius: 0;
+  box-shadow: 0.35rem 0.35rem var(--store-accent);
+}
+[data-preset="food-truck"] .store-button:focus-visible {
+  box-shadow: none;
+}
+[data-preset="food-truck"] .store-nav {
+  border-bottom: 0.4rem solid var(--store-accent);
+}
+
+.storefront[data-preset="bakery"] {
+  --store-ink: #532e42;
+}
+[data-preset="bakery"] :is(.store-card, .store-feature img) {
+  border-radius: 2rem;
+}
+[data-preset="bakery"] .store-card {
+  border-color: #e9cdd5;
+  border-top-color: var(--store-accent);
+  box-shadow: 0 0.5rem 1.5rem #532e420d;
+}
+[data-preset="bakery"] .store-button {
+  border-radius: 2rem;
+}
+[data-preset="bakery"] .store-hero::before {
+  content: "";
+  display: block;
+  width: 5rem;
+  margin: auto;
+  border-top: 0.4rem dotted var(--store-accent);
+}
+
+.storefront[data-preset="restaurant"] {
+  --store-ink: #202d49;
+}
+[data-preset="restaurant"] :is(h1, main > p) {
+  text-align: center;
+  letter-spacing: 0.025em;
+  font-weight: 500;
+}
+[data-preset="restaurant"] .store-grid {
+  gap: 0;
+  border-block: 4px double var(--store-accent);
+}
+[data-preset="restaurant"] .store-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #c7ccd4;
+  border-radius: 0;
+}
+[data-preset="restaurant"] [data-layout="stack"] {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+.storefront[data-preset="cafe"] {
+  --store-ink: #482e20;
+}
+[data-preset="cafe"] .store-hero {
+  padding-block: 1.5rem;
+  padding-inline-start: 1.25rem;
+  border-inline-start: 0.4rem solid var(--store-accent);
+}
+[data-preset="cafe"] .store-card {
+  border: 1px solid #dfd0c1;
+  border-inline-start: 0.4rem solid var(--store-accent);
+  background: #fffaf4;
+  padding: 1rem 1.5rem;
+}
+[data-preset="cafe"] .store-card :is(p, h2, ul) {
+  margin-block: 0.5rem;
+}
+
+.storefront[data-preset="market-vendor"] {
+  --store-ink: #23452d;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--store-accent) 0 1.5rem,
+    transparent 1.5rem 3rem
+  );
+  background-size: 100% 0.75rem;
+  background-repeat: no-repeat;
+}
+[data-preset="market-vendor"] .store-card {
+  border-radius: 0;
+  border-top: 0;
+  border-bottom: 0.35rem solid var(--store-accent);
+}
+[data-preset="market-vendor"] time {
+  display: inline-block;
+  padding: 0.4rem 0.75rem;
+  background: #e1efd6;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }

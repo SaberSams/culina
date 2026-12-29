@@ -1,25 +1,45 @@
 # Public themes
 
-The [public shell](../starter/app/public-shell.tsx) renders a typed `PublicView` for home, menu or schedule. The host supplies the version 1 accent and optional branding choices. Hero and listing layouts remain code-level extension points.
+The [public shell](../starter/app/public-shell.tsx) renders a typed `PublicView` for home, menu or schedule. A preset gives all three pages a consistent layout while keeping the owner's accent, background, heading font, logo and homepage image.
+
+## Preview and switch
+
+1. Sign in as an owner and open **Business settings → Storefront themes**. Classic is the original appearance. Every business can use any preset.
+2. Open a preview. Follow the storefront links to check visible pages with published content and current, approved listings. The preview is private. It does not save a draft or expose unpublished edits.
+3. Check **Apply** and select **Use** for the chosen theme. This updates all live pages together. If another edit wins, reload settings and preview again.
+4. To undo the change, preview and apply the previous preset. Applying Classic removes the selection from the current settings.
+
+| Theme | Preset ID | Homepage | Menu and schedule |
+| --- | --- | --- | --- |
+| Classic | `classic` | Original welcome | Card grid |
+| Food truck | `food-truck` | Bold uppercase headline | Square cards with offset shadows |
+| Bakery | `bakery` | Centered welcome with a dotted rule | Rounded card grid |
+| Restaurant | `restaurant` | Centered welcome with wider type spacing | One column with fine rules |
+| Café | `cafe` | Warm brown type and a vertical rule | Compact stacked cards |
+| Market vendor | `market-vendor` | Striped canopy | Grid with highlighted market dates |
+
+Without images the headline and text use the available space. Names wrap, the business name remains the home link and empty menus and schedules retain their availability messages. Presets use fixed contrasting text, button and focus colors. The business accent decorates edges and patterns.
 
 ## Choosing a presentation
 
-Pass a partial `ThemeOptions` object as the shell's `theme` prop. The [resolver](../starter/lib/public-theme.ts) fills omitted fields from immutable defaults. For example, a bakery could use this object.
+Pass a partial `ThemeOptions` object as the shell's `theme` prop. The [resolver](../starter/lib/public-theme.ts) uses the selected preset's layouts and the standard token defaults. Explicit tokens and slots take precedence. This example keeps the bakery welcome and switches listings to one column.
 
 ```json
 {
+  "preset": "bakery",
   "tokens": { "accent": "#803456", "paper": "white", "heading": "serif" },
-  "slots": { "hero": "centered", "listings": "stack" }
+  "slots": { "listings": "stack" }
 }
 ```
 
 | Field | Default | Accepted values |
 | --- | --- | --- |
+| preset | classic | The six IDs above |
 | tokens.accent | #146452 | Six hexadecimal digits after #. Used for decorative edges. |
 | tokens.paper | cream | cream, white |
 | tokens.heading | system | system, serif |
-| slots.hero | classic | classic, centered |
-| slots.listings | grid | grid, stack |
+| slots.hero | From preset | classic, centered |
+| slots.listings | From preset | grid, stack |
 
 An unknown field, unsafe color, accessor or unsupported component discards the entire customization. The shell then renders the default theme without echoing the rejected value. This fallback applies only to presentation. Invalid [stored settings](business-configuration.md) still fail closed.
 
@@ -35,7 +55,7 @@ The home view receives the original public description until the first publicati
 2. Implement a hero in the typed hero table or a listing layout in [storefront CSS](../starter/app/storefront.css). Keep keyboard navigation, visible focus and meaningful headings. Use reviewed local components and fixed CSS rules.
 3. Run `node --test tests/public-theme.test.mjs` after the workspace build. Check both business profiles, missing and invalid options, empty pages, long text and hidden navigation. Follow the [host verification guide](verification.md) for source and export checks.
 
-To roll back a customization, omit its overrides. To roll back the framework change, restore the prior host revision with its matching routes and shell. The version 1 profile and operational records remain compatible.
+To roll back a code customization, omit its overrides. Review [preset upgrade and rollback](business-configuration.md#storefront-themes) before reverting the host.
 
 ## Owner branding
 

@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { defaultTheme, resolvePublicTheme } from "../starter/lib/public-theme.ts";
+import {
+  defaultTheme,
+  resolvePublicTheme,
+  storefrontPresets,
+} from "../starter/lib/public-theme.ts";
 
 // Compile the real server component in isolation. Only React and the theme contract belong here.
 const bundle = await build({
@@ -38,6 +42,7 @@ const bakery = {
     slots: { hero: "centered", listings: "stack" },
   },
 };
+const presets = Object.keys(storefrontPresets).filter((id) => id !== "classic");
 
 test("public profiles and fallback render deterministically without installation services", () => {
   assert.deepEqual(Object.keys(bundle.metafile.inputs).sort(), [
@@ -64,6 +69,9 @@ test("invalid tokens and slot names cannot inject CSS, select code or change def
     null,
     [],
     { tokens: null },
+    { preset: "private", slots: { listings: "stack" } },
+    { preset: "bakery", tokens: { paper: "url(private)" } },
+    Object.defineProperty({}, "preset", { enumerable: true, get: assert.fail }),
     { slots: getter },
     { tokens: { heading: "url(private)" } },
     { tokens: { accent: "#fff" } },
@@ -111,7 +119,11 @@ test("only reviewed listing fields appear in both layouts and empty states", () 
     end: "12:00",
     address: "1 Market Way",
   };
-  for (const profile of [truck, { ...bakery, pages: truck.pages }]) {
+  for (const profile of [
+    truck,
+    { ...bakery, pages: truck.pages },
+    ...presets.map((preset) => ({ ...truck, theme: { preset } })),
+  ]) {
     const shell = { ...profile, ...privateData };
     const menu = render({ ...shell, view: { kind: "menu", products: [product] } });
     const schedule = render({
@@ -125,7 +137,9 @@ test("only reviewed listing fields appear in both layouts and empty states", () 
     assert.match(schedule, /08:00 – 12:00/);
     assert.match(schedule, /1 Market Way/);
     for (const page of [menu, schedule]) {
-      assert.ok(page.includes('data-layout="' + (profile === truck ? "grid" : "stack") + '"'));
+      const { preset, slots } = resolvePublicTheme(profile.theme);
+      assert.ok(page.includes('data-layout="' + slots.listings + '"'));
+      assert.ok(page.includes('data-preset="' + preset + '"'));
       assert.doesNotMatch(page, /private-marker|<script>/);
     }
     assert.match(render({ ...shell, view: { kind: "menu", products: [] } }), /available soon/);
@@ -133,6 +147,56 @@ test("only reviewed listing fields appear in both layouts and empty states", () 
       render({ ...shell, view: { kind: "schedule", timeZone: "UTC", markets: [] } }),
       /Check back/,
     );
+  }
+});
+
+test("every preset renders minimal and full homepages with long names and optional images", () => {
+  const name = "W".repeat(100);
+  const logo = { id: "ae81a45a-46ea-4187-9ee7-c3aa1638c194", alt: "Golden sheaf" };
+  const hero = { id: "4a5faac6-630b-4a70-8035-0c8ad354edd9", alt: "Morning bread" };
+  const content = {
+    headline: "Bread & breakfast",
+    description: "Daily specials",
+    timeZone: "UTC",
+    contact: { email: "hello@example.test", phone: "+15555550111", address: "10 River Road" },
+    locations: ["Harbor", "Fairgrounds"],
+    hours: [{ day: 1, opens: "08:00", closes: "12:00" }],
+    social: { instagram: "https://instagram.com/example" },
+  };
+  for (const preset of presets) {
+    const theme = { preset, tokens: bakery.theme.tokens };
+    const minimal = render({ ...truck, name, pages: ["home"], theme: { preset } });
+    assert.ok(minimal.includes("<h1>" + name + "</h1>"));
+    assert.doesNotMatch(minimal, /<img|store-feature|store-visit|href="\/(menu|schedule)"/);
+    for (const images of [false, true]) {
+      const html = render({
+        ...truck,
+        name,
+        theme,
+        logo: images ? logo : undefined,
+        view: { ...truck.view, content, hero: images ? hero : undefined },
+      });
+      for (const value of [
+        name,
+        'data-preset="' + preset + '"',
+        'data-hero="' + storefrontPresets[preset].slots.hero + '"',
+        'data-paper="white" data-heading="serif"',
+        "--store-accent:#803456",
+        "Bread &amp; breakfast",
+        "Daily specials",
+        "Harbor",
+        "Fairgrounds",
+        "08:00–12:00",
+        "10 River Road",
+        "hello@example.test",
+        "Instagram",
+      ])
+        assert.ok(html.includes(value), preset + " " + value);
+      assert.equal(html.match(/<h1>/g)?.length, 1);
+      assert.equal((html.match(/<img /g) ?? []).length, images ? 2 : 0);
+      for (const image of [logo, hero])
+        assert.equal(html.includes('alt="' + image.alt + '"'), images);
+    }
   }
 });
 
