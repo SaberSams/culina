@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -68,7 +68,7 @@ const children = [];
 const envBase = { ...process.env, NEXT_TELEMETRY_DISABLED: "1" };
 for (const key of Object.keys(envBase)) {
   if (
-    /^(DATABASE_URL|MIGRATION_DATABASE_URL|OWNER_GITHUB_ID|APP_ORIGIN|GITHUB_CLIENT_ID|GITHUB_CLIENT_SECRET|SESSION_KEY|ALLOW_SYNTHETIC_SEED|CULINA_DEV_|BUSINESS_|SAMPLE_|STOCK_|RECIPE_CATEGORY|VERCEL|NODE_OPTIONS)/.test(
+    /^(DATABASE_URL|MIGRATION_DATABASE_URL|OWNER_GITHUB_ID|APP_ORIGIN|GITHUB_CLIENT_ID|GITHUB_CLIENT_SECRET|SESSION_KEY|ALLOW_SYNTHETIC_SEED|CULINA_INSTALLATION_ID|CULINA_DEV_|BUSINESS_|SAMPLE_|STOCK_|RECIPE_CATEGORY|VERCEL|NODE_OPTIONS)/.test(
       key,
     )
   )
@@ -106,6 +106,7 @@ function expectReadiness(env, state) {
   const url = new URL(env.DATABASE_URL);
   for (const privateValue of [
     env.SESSION_KEY,
+    env.CULINA_INSTALLATION_ID,
     env.GITHUB_CLIENT_SECRET,
     env.BUSINESS_NAME,
     url.username,
@@ -177,6 +178,143 @@ async function verifyReadiness(op, runtime, env) {
   }
 }
 
+function rejectSetup(env, command, ...flags) {
+  const result = spawnSync(
+    process.execPath,
+    ["--no-warnings", "--experimental-strip-types", "scripts/database.ts", command, ...flags],
+    { cwd: app, env, encoding: "utf8", timeout: 30000 },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.ok(
+    result.stdout === "" &&
+      /^(Culina database operation failed\.|Explicit legacy settings import required\.)/.test(
+        result.stderr,
+      ),
+  );
+  for (const value of [
+    env.DATABASE_URL,
+    env.MIGRATION_DATABASE_URL,
+    env.CULINA_INSTALLATION_ID,
+    env.BUSINESS_NAME,
+    env.SESSION_KEY,
+  ])
+    assert.ok(!result.stderr.includes(value), "Setup leaked installation data");
+}
+
+async function rehearseSetup(op, operator, runtime, env, runtimeEnv) {
+  const interrupt = (stage) =>
+    execFileSync(
+      process.execPath,
+      ["--experimental-strip-types", resolve("tests/fixtures/starter-setup.mjs"), stage],
+      { cwd: app, env, stdio: "inherit", timeout: 45000 },
+    );
+  const stage = async () =>
+    (await op.query("SELECT stage FROM culina_setup.installation")).rows[0].stage;
+  const wrong = { ...env, CULINA_INSTALLATION_ID: randomUUID() };
+  await admin.query("ALTER ROLE " + operator + " CREATEDB");
+  try {
+    rejectSetup(env, "init");
+  } finally {
+    await admin.query("ALTER ROLE " + operator + " NOCREATEDB");
+  }
+  await op.query("GRANT CREATE ON SCHEMA public TO " + runtime);
+  try {
+    rejectSetup(env, "init");
+  } finally {
+    await op.query("REVOKE CREATE ON SCHEMA public FROM " + runtime);
+  }
+  assert.deepEqual(
+    (
+      await op.query(
+        "SELECT to_regnamespace('culina_setup') AS setup,to_regclass('public.culina_schema_migrations') AS core",
+      )
+    ).rows,
+    [{ setup: null, core: null }],
+  );
+
+  interrupt("core");
+  assert.equal(await stage(), "core");
+  expectReadiness(runtimeEnv, "partial");
+  await op.query("GRANT UPDATE ON ALL SEQUENCES IN SCHEMA public TO " + runtime);
+  try {
+    rejectSetup(env, "init");
+    assert.equal(await stage(), "core");
+  } finally {
+    await op.query("REVOKE UPDATE ON ALL SEQUENCES IN SCHEMA public FROM " + runtime);
+  }
+  rejectSetup(wrong, "init");
+  rejectSetup({ ...env, OWNER_GITHUB_ID: "98765" }, "init");
+  rejectSetup({ ...env, BUSINESS_NAME: "Other fixture" }, "init");
+  rejectSetup(env, "upgrade");
+  interrupt("backout");
+  assert.equal(await stage(), "core");
+  assert.equal(
+    (await op.query("SELECT to_regnamespace('culina_config') AS existing")).rows[0].existing,
+    null,
+  );
+  assert.equal((await op.query("SELECT 1 FROM manager_accounts")).rowCount, 0);
+
+  interrupt("configured");
+  assert.equal(await stage(), "configured");
+  expectReadiness(runtimeEnv, "partial");
+  interrupt("installed");
+  assert.equal(await stage(), "installed");
+  expectReadiness(runtimeEnv, "partial");
+  await op.query("REVOKE INSERT ON recipe_cards FROM " + runtime);
+  try {
+    rejectSetup(env, "init");
+  } finally {
+    await op.query("GRANT INSERT ON recipe_cards TO " + runtime);
+  }
+  assert.equal(await stage(), "installed");
+  interrupt("ready");
+  assert.equal(await stage(), "ready");
+  expectReadiness(runtimeEnv, "ready");
+  expectReadiness(
+    { ...runtimeEnv, CULINA_INSTALLATION_ID: wrong.CULINA_INSTALLATION_ID },
+    "target",
+  );
+  const reader = new Client({ connectionString: runtimeEnv.DATABASE_URL });
+  await reader.connect();
+  try {
+    await assert.rejects(reader.query("UPDATE culina_setup.installation SET stage='core'"), {
+      code: "42501",
+    });
+    await assert.rejects(reader.query("SELECT initial_owner FROM culina_setup.installation"), {
+      code: "42501",
+    });
+  } finally {
+    await reader.end();
+  }
+  await op.query("UPDATE manager_accounts SET active=false WHERE role='owner'");
+  try {
+    rejectSetup(env, "init");
+    assert.equal((await op.query("SELECT 1 FROM manager_accounts WHERE active")).rowCount, 0);
+  } finally {
+    await op.query("UPDATE manager_accounts SET active=true WHERE role='owner'");
+  }
+  await op.query(
+    "INSERT INTO culina_setup.schema_migrations(version,name,checksum) VALUES ('999','future','synthetic')",
+  );
+  try {
+    rejectSetup(env, "upgrade");
+  } finally {
+    await op.query("DELETE FROM culina_setup.schema_migrations WHERE version='999'");
+  }
+  assert.equal(await stage(), "ready");
+  for (const relation of [
+    "culina_setup.installation",
+    "manager_accounts",
+    "culina_config.configuration_audit",
+    "culina_stock_location",
+  ])
+    assert.equal((await op.query("SELECT 1 FROM " + relation)).rowCount, 1);
+  console.log(
+    "Setup resumed after each commit. Concurrent retries, failed commit, target, grants and owner checks passed.",
+  );
+}
+
 async function setup(profile, index) {
   const name = "starter_" + nonce + "_" + index;
   const operator = name + "_op",
@@ -193,6 +331,7 @@ async function setup(profile, index) {
   await admin.query("GRANT CONNECT ON DATABASE " + name + " TO " + runtime);
   const env = {
     ...envBase,
+    CULINA_INSTALLATION_ID: randomUUID(),
     APP_ORIGIN: "http://127.0.0.1:" + (await freePort()),
     BUSINESS_NAME: profile.name,
     BUSINESS_ACCENT: profile.accent,
@@ -216,6 +355,7 @@ async function setup(profile, index) {
   await op.connect();
   try {
     if (index === 0) {
+      await rehearseSetup(op, operator, runtime, env, runtimeEnv);
       run(["run", "db:init"], env);
       await verifyReadiness(op, runtime, runtimeEnv);
     } else {
@@ -240,7 +380,13 @@ async function setup(profile, index) {
       const operatorEnv = { ...env };
       delete operatorEnv.OWNER_GITHUB_ID;
       assert.throws(() => run(["run", "db:upgrade"], operatorEnv));
-      run(["run", "db:upgrade", "--", "--import-settings"], operatorEnv);
+      rejectSetup(operatorEnv, "upgrade", "--import-settings");
+      rejectSetup(operatorEnv, "upgrade", "--bind-installation");
+      assert.equal(
+        (await op.query("SELECT to_regnamespace('culina_setup') AS existing")).rows[0].existing,
+        null,
+      );
+      run(["run", "db:upgrade", "--", "--bind-installation", "--import-settings"], operatorEnv);
       assert.deepEqual((await op.query("SELECT name FROM locations WHERE id='past'")).rows, [
         { name: "Historical location" },
       ]);
@@ -258,6 +404,7 @@ async function setup(profile, index) {
   // Neither an explicit retry nor a runtime environment can replace the saved profile.
   env.BUSINESS_NAME = "Ignored legacy name";
   env.STOCK_LOCATION = "other";
+  rejectSetup({ ...env, CULINA_INSTALLATION_ID: randomUUID() }, "upgrade");
   run(["run", "db:upgrade", "--", "--import-settings"], env);
   run(["run", "db:upgrade"], env);
   runtimeEnv.BUSINESS_NAME = env.BUSINESS_NAME;

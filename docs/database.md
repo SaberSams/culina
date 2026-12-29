@@ -16,6 +16,14 @@ Use fresh installation for an empty public schema. Adoption is an integration-sp
 
 Optional application-specific migrations use `migrateApplication` with a separate ledger schema and advisory lock. Keep custom application migrations and seeds separate from Culina-managed storage. Rehearse every upgrade against disposable copies and take a verified backup before a production change.
 
+## Operator checkpoints
+
+The [platform operator](../starter/scripts/initialize.ts) uses a separate [setup migration](../starter/scripts/setup/001_installation.sql) with the application migration helper and lock `(1129663561, 30)`. Its independent ledger is `culina_setup.schema_migrations`. The singleton in `culina_setup.installation` pins the UUID, database and both logins. Only the operator can update it. The runtime can select the ID, stage, database and runtime login. It cannot read the initial owner, operator login, setup ledger or temporary profile digest. Include this schema in backups.
+
+Each transition takes the core transaction lock before reading the checkpoint. A separate runtime transaction must see the operator's random advisory lock held in the same database. The operator compares logins and effective privileges before applying changes. Fresh setup commits the core, provisioning and import, then storage and grants in separate steps. The initial settings digest expires at the import commit. An upgrade keeps the existing atomic installation path and records `installed` in that transaction. Only verification through a second read-only connection can advance the checkpoint to `ready`.
+
+Use the [binding and recovery instructions](platform.md#update-and-recovery) for the first upgrade. Preserve the original UUID and grant policy when restoring a backup. A copied database can retain all these values. Check the intended provider branch separately and keep the copy isolated.
+
 ## Platform configuration
 
 The platform owns the [configuration migration](../starter/scripts/migrations/001_business_settings.sql) in the dedicated `culina_config` schema. The [operator](../starter/scripts/configuration.ts) uses `migrateApplication`, transaction advisory lock `(1129663561, 28)` and a separate `schema_migrations` ledger. Append numbered SQL files and their normalized SHA-256 checksums to the [reader manifest](../starter/lib/configuration.ts). Preserve all earlier entries. Core and operations ledgers and structure comparisons stay independent.
@@ -30,7 +38,7 @@ Deferred foreign keys let the writer advance the pointer, update activation and 
 
 Activation reads check the full row count and every revision before comparing flags against the saved screen IDs. Disabling a screen retains its row, settings, tables, permissions and historical references. Re-enabling follows the same owner check and revision protocol. Existing application permissions and publication rules still apply.
 
-For a previously adopted installation, verify the original core and module history through its trusted adapter first. In an operator transaction call `migrateConfiguration(tx, { kind: "upgrade", importSettings: true })` once with the reviewed legacy preferences. Use `importSettings: false` on subsequent upgrades. Apply the restricted configuration grants shown in `installPlatform` through the original grant manager. Verify startup with the runtime role. Never rerun fresh provisioning to convert adoption lineage. Follow the [platform recovery procedure](platform.md#update-and-recovery).
+For a previously adopted installation, verify the original core and module history through its trusted adapter first. In an operator transaction call `migrateConfiguration(tx, { kind: "upgrade", importSettings: true })` once with the reviewed legacy preferences. Use `importSettings: false` on subsequent upgrades. Apply the restricted configuration grants shown in `installStorage` through the original grant manager. Verify startup with the runtime role. Never rerun fresh provisioning to convert adoption lineage. Follow the [platform recovery procedure](platform.md#update-and-recovery).
 
 ## Database integrity and identifiers
 

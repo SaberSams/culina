@@ -1,0 +1,52 @@
+import type { Session } from "@sabersams/culina-db";
+import { pattern } from "./environment.ts";
+
+type Reader = Pick<Session, "query">;
+
+export function installationId() {
+  return pattern(
+    "CULINA_INSTALLATION_ID",
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i,
+  ).toLowerCase();
+}
+
+export function endpoint(url: string) {
+  const parsed = new URL(url);
+  // Do not let driver parameters override a reviewed endpoint, login or TLS policy.
+  for (const key of parsed.searchParams.keys()) {
+    if (
+      !["sslmode", "channel_binding", "application_name", "connect_timeout"].includes(key) ||
+      parsed.searchParams.getAll(key).length !== 1
+    )
+      throw Error("Unsupported connection options");
+  }
+  return {
+    database: decodeURIComponent(parsed.pathname.slice(1)),
+    login: decodeURIComponent(parsed.username),
+  };
+}
+
+/** Read only the public-to-runtime part of the operator binding. No unbound fallback after setup. */
+export async function installationState(tx: Reader, expected: string | undefined) {
+  const present = await tx.query("SELECT to_regnamespace('culina_setup') IS NOT NULL AS managed");
+  if (present.rows[0]?.managed === false) return expected ? "partial" : "unbound";
+  if (!expected) return "target";
+  const { rows } = await tx.query(
+    `SELECT stage, id=$1::uuid AND database_name=current_database() AND
+            runtime_login=current_user AND session_user=current_user AS matches
+     FROM culina_setup.installation`,
+    [expected],
+  );
+  if (rows.length !== 1 || rows[0].matches !== true) return "target";
+  if (rows[0].stage === "ready") return "ready";
+  if (rows[0].stage === "installed") return "installed";
+  return "partial";
+}
+
+export async function requireInstallation(tx: Reader) {
+  const state = await installationState(
+    tx,
+    process.env.CULINA_INSTALLATION_ID === undefined ? undefined : installationId(),
+  );
+  if (state !== "ready" && state !== "unbound") throw Error("Installation unavailable");
+}

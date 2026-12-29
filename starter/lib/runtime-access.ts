@@ -45,12 +45,25 @@ const access: Record<string, Access> = {
   "culina_config.brand_assets": { ...append, remove: true },
 };
 
+const setup: Record<string, Access> = {
+  "culina_setup.installation": { read: ["id", "stage", "database_name", "runtime_login"] },
+  "culina_setup.schema_migrations": { read: [] },
+};
+
 function allows(grant: Columns | undefined, column: string) {
   return grant === true || (grant?.includes(column) ?? false);
 }
 
 /** Check lock-only columns, privileged records and operational grants without attempting writes. */
-export async function runtimeAccess(session: Pick<Session, "query">) {
+export async function runtimeAccess(
+  session: Pick<Session, "query">,
+  { managed = false, beforeGrants = false } = {},
+) {
+  const policy = managed ? { ...access, ...setup } : access;
+  // Before granting, reject excess privileges even on a partially installed schema.
+  // Final verification also requires every expected relation and privilege.
+  const matches = (actual: unknown, expected: boolean) =>
+    actual === expected || (beforeGrants && actual === false);
   const { rows } = await session.query(
     `SELECT n.nspname || '.' || c.relname AS relation, a.attname AS field,
         has_column_privilege(c.oid,a.attnum,'SELECT') AS readable,
@@ -64,33 +77,43 @@ export async function runtimeAccess(session: Pick<Session, "query">) {
      JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid
      WHERE a.attnum>0 AND NOT a.attisdropped AND c.relkind IN ('r','v')
        AND n.nspname || '.' || c.relname = ANY($1::text[])`,
-    [Object.keys(access)],
+    [Object.keys(policy)],
   );
   const seen = new Set<string>();
   for (const row of rows) {
     if (typeof row.relation !== "string" || typeof row.field !== "string") return false;
-    const expected = access[row.relation];
+    const expected = policy[row.relation];
     if (
       !expected ||
       row.unsafe !== false ||
-      row.readable !== allows(expected.read ?? true, row.field) ||
-      row.insertable !== allows(expected.insert, row.field) ||
-      row.editable !== allows(expected.update, row.field) ||
-      row.removable !== (expected.remove ?? false)
+      !matches(row.readable, allows(expected.read ?? true, row.field)) ||
+      !matches(row.insertable, allows(expected.insert, row.field)) ||
+      !matches(row.editable, allows(expected.update, row.field)) ||
+      !matches(row.removable, expected.remove ?? false)
     )
       return false;
     seen.add(row.relation);
   }
-  if (seen.size !== Object.keys(access).length) return false;
+  if (!beforeGrants && seen.size !== Object.keys(policy).length) return false;
+  if (!beforeGrants) {
+    const procedure = await session.query(
+      "SELECT has_function_privilege('culina_config.change_access(text,text,text,boolean,integer,boolean)', 'EXECUTE') AS allowed",
+    );
+    if (procedure.rows[0]?.allowed !== true) return false;
+  }
+  // PostgreSQL may reorder WHERE predicates. Guard the sequence-only function
+  // inside CASE so it cannot be evaluated for an ordinary table or index.
   const result = await session.query(
-    `SELECT has_function_privilege(
-        'culina_config.change_access(text,text,text,boolean,integer,boolean)', 'EXECUTE')
-      AND NOT EXISTS (
+    `SELECT NOT EXISTS (
         SELECT FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON c.relnamespace=n.oid
-        WHERE n.nspname IN ('public','operations') AND c.relkind='S'
-          AND (NOT has_sequence_privilege(c.oid,'USAGE') OR NOT has_sequence_privilege(c.oid,'SELECT')
-               OR has_sequence_privilege(c.oid,'UPDATE'))
+        WHERE n.nspname IN ('public','operations')
+          AND CASE WHEN c.relkind='S' THEN
+            has_sequence_privilege(c.oid,'UPDATE') OR
+            (NOT $1::boolean AND (NOT has_sequence_privilege(c.oid,'USAGE')
+              OR NOT has_sequence_privilege(c.oid,'SELECT')))
+          ELSE false END
       ) AS permitted`,
+    [beforeGrants],
   );
   return result.rows[0]?.permitted === true;
 }
