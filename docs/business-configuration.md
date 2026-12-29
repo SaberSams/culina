@@ -65,7 +65,7 @@ The [server adapter](../starter/lib/host.ts) binds `saveBusinessSettings(expecte
 
 The [configuration service](../starter/lib/configuration.ts) locks the verified GitHub owner's active account, validates the profile and installed storage, and advances the current revision only if it still matches. A primary stock location change requires a separate data migration. Each successful edit updates activation records and appends one audit snapshot in the same transaction. A stale edit raises `ConfigurationConflict`. Reload, compare and reapply the intended change. Never replay an uncertain commit without reading the current revision first.
 
-After commit, the host clears its local installation cache and revalidates the admin layout, home, menu and schedule. `{ revision, refreshed: false }` means the edit committed but refresh failed. Refresh the affected paths separately. Workers retain their own connection pool, read the current snapshot on every access and reuse services only for matching revisions and effective settings. Restart the host to change its database. Already running requests may finish on their original revision. The storefront uses the saved branding, description and time zone. Disabling catalog suppresses its public projection. The dashboard uses the saved module list with its existing role policy.
+For general settings edits, after commit the host clears its local installation cache and revalidates the admin layout, home, menu and schedule. `{ revision, refreshed: false }` means the edit committed but refresh failed. Refresh the affected paths separately. Workers retain their own connection pool, read the current snapshot on every access and reuse services only for matching revisions and effective settings. Restart the host to change its database. Already running requests may finish on their original revision. The storefront uses the saved branding, description and time zone. Disabling catalog suppresses its public projection. The dashboard uses the saved module list with its existing role policy.
 
 The [module registry](module-registry.md#screens-and-backing-stores) maps each ID to its route, service, commands and required storage. To change visibility, start from the complete saved profile and replace only `enabledModules`. For example, `["overview", "production"]` keeps costing and catalog out of navigation while retaining both stores. Never copy a storage plan into the screen list.
 
@@ -127,6 +127,20 @@ After the [access upgrade](database.md#owner-access-upgrade), open **Overview â†
 - Edit the profile, contact information, colors or regional preferences. Check public changes on the home page. Other version 1 fields, including hours, navigation, print preferences and stock references, stay unchanged.
 - Confirm module changes separately. Overview stays enabled. Production retains batch planning even with catalog and costing hidden. Hiding catalog removes public listings without withdrawing approvals.
 - Verify the numeric GitHub ID independently before granting access. Choose the target role and confirm. Promote another active owner before reducing your own access. Sessions use current membership on their next request.
-- Reload and compare after a conflict. The settings revision covers profile and modules together. The roster has its own revision. If refresh fails, verify the committed values before making another change.
+- Reload and compare after a conflict. The settings revision covers profile, branding, modules and website edits together. The roster has its own revision. If refresh fails, verify the committed values before making another change.
 
 The [public theme contract](public-themes.md) describes how the storefront uses the saved accent, validates layout choices and renders approved fields.
+
+### Homepage publication
+
+Open **Business settings â†’ Website content**. Enter only customer-facing information. Stock locations, employee contacts and market records are independent. The editor leaves optional fields empty until explicitly supplied. Use up to 12 distinct locations and direct HTTPS Instagram or Facebook profile links. Omit tracking queries, credentials, fragments and redirect links.
+
+Enter weekly hours in the local time zone, for example `America/Los_Angeles`. Sunday `22:00-02:00` becomes Sunday `22:00-24:00` and Monday `00:00-02:00`. Edit both pieces after saving. Overlapping hours are rejected. Weekly times stay fixed on the local clock through daylight saving changes. Changing the displayed zone keeps the same clock times and leaves event times alone.
+
+1. **Save draft and preview** writes the private draft. Only active owners can view the preview. Check every link and address before confirming publication.
+2. **Publish homepage content** copies the reviewed revision to the public homepage. Later drafts leave that copy unchanged. On conflict, reload the latest draft and review again.
+3. **Withdraw homepage content** hides the published fields and keeps the saved draft. It leaves branding, menus and events alone. Previously downloaded copies may remain.
+
+Version 1 retains the original public `website.description`. Optional `website.draft` is private. Missing `website.published` keeps the original description live, a snapshot replaces it, and explicit `null` hides both. Each write uses the existing revision and audit transaction. Only publication and withdrawal revalidate the public homepage after commit. Drafts refresh the owner views only.
+
+No migration is needed. Upgrade all readers before editing. Older validators reject the new keys. Prefer rolling forward with a compatible reader. For a downgrade after edits, pause writes and verify a matching application and database backup in isolation. Reconcile later changes and withdrawals before restoring traffic. Never reset settings or repeat import.

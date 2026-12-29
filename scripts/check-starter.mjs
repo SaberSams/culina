@@ -304,6 +304,7 @@ async function checkLayout(item, storefront, branded = false) {
         "admin/overview",
         "admin/production",
         "admin/settings",
+        "admin/settings/website",
         "admin/settings?result=saved#feedback",
         "admin/settings?result=conflict#feedback",
         "admin/settings?result=last#feedback",
@@ -516,6 +517,113 @@ async function checkBranding(item, other, post) {
   console.log("Branding, bounded uploads, isolated WebP delivery and removal passed.");
 }
 
+async function checkWebsite(item, other, post, profile) {
+  const editor = "/admin/settings/website";
+  const preview = editor + "?preview=1";
+  const marker = "Draft for " + profile.name;
+  const home = async (host = item, path = "/") => (await host.get(path)).text();
+  async function form(kind) {
+    const response = await item.get(kind === "publish" ? preview : editor, item.second);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    const html = await response.text();
+    const section = html.split('name="kind" value="' + kind + '"')[1]?.split("</form>")[0];
+    assert.ok(section, kind);
+    const data = new URLSearchParams({ kind, confirm: "yes" });
+    for (const key of ["revision", "proof"]) {
+      const value = section.split('name="' + key + '" value="')[1]?.split('"')[0];
+      assert.ok(value, key);
+      data.set(key, value);
+    }
+    return data;
+  }
+  const draft = await form("draft");
+  for (const [name, value] of Object.entries({
+    headline: marker,
+    description: "Evening service",
+    email: "service@example.test",
+    phone: "+15555550123",
+    address: "10 River Road",
+    locations: "West Hall\r\nMill Square",
+    instagram: "https://instagram.com/example",
+    facebook: "",
+    timeZone: "America/Los_Angeles",
+    Monday: "",
+    Tuesday: "",
+    Wednesday: "",
+    Thursday: "",
+    Friday: "",
+    Saturday: "",
+    Sunday: "22:00-02:00",
+  }))
+    draft.set(name, value);
+  assert.equal((await post(draft, other.env.APP_ORIGIN)).status, 403);
+  assert.match((await post(draft)).headers.get("location"), /website\?preview=1/);
+  assert.match((await post(draft)).headers.get("location"), /result=conflict/);
+  for (const session of ["", other.session])
+    assert.equal((await item.get(preview, session)).status, 404);
+  assert.equal((await item.get(editor + "?role=owner", item.session)).status, 404);
+  assert.ok((await (await item.get(preview, item.session)).text()).includes(marker));
+  assert.ok(!(await home()).includes(marker));
+  assert.ok(!(await home(item, "/?preview=1")).includes(marker));
+  const publish = await form("publish");
+  assert.match((await post(publish)).headers.get("location"), /result=saved/);
+  assert.match((await post(publish)).headers.get("location"), /result=conflict/);
+  const html = await home();
+  for (const value of [
+    marker,
+    "22:00–24:00",
+    "00:00–02:00",
+    "Mill Square",
+    "https://www.instagram.com/example",
+    "service@example.test",
+  ])
+    assert.ok(html.includes(value), value);
+  assert.ok(!(await home(other)).includes(marker));
+  for (const path of ["/menu", "/schedule"]) assert.ok(!(await home(item, path)).includes(marker));
+  const chrome =
+    process.env.CULINA_CHROME || (process.env.GITHUB_ACTIONS === "true" ? "google-chrome" : "");
+  if (chrome && profile === profiles[0]) {
+    const url = item.env.APP_ORIGIN;
+    const prepare = async (call) => {
+      const [name, value] = item.session.split("=");
+      assert.ok((await call("Network.setCookie", { name, value, url, httpOnly: true })).success);
+    };
+    await browserCheck(
+      url,
+      [preview.slice(1), ""],
+      async ({ evaluate, target, call }) => {
+        assert.ok(
+          await evaluate(
+            'document.querySelector(".store-visit").textContent.includes("Mill Square")',
+          ),
+        );
+        const privateView = target.includes("preview=");
+        assert.equal(await evaluate('!!document.querySelector(".website-preview")'), privateView);
+        for (const type of ["rawKeyDown", "keyUp"])
+          await call("Input.dispatchKeyEvent", {
+            type,
+            key: "Tab",
+            code: "Tab",
+            windowsVirtualKeyCode: 9,
+          });
+        assert.ok(
+          await evaluate(
+            privateView
+              ? 'document.activeElement.matches(".website-preview a:focus-visible")'
+              : 'document.activeElement.matches(".store-brand:focus-visible")',
+          ),
+        );
+      },
+      { chrome, storefront: true, prepare },
+    );
+  }
+  assert.match((await post(await form("withdraw"))).headers.get("location"), /result=saved/);
+  assert.ok(!(await home()).includes(marker));
+  assert.ok((await (await item.get(preview, item.second)).text()).includes(marker));
+  console.log("Private website preview, publication, isolation and withdrawal passed.");
+}
+
 async function checkOwners(item, other, profile, op) {
   const path = "/admin/settings";
   const url = item.env.APP_ORIGIN;
@@ -548,7 +656,6 @@ async function checkOwners(item, other, profile, op) {
     proof,
     confirm: "yes",
     name: "New " + profile.name,
-    description: "Fresh morning service",
     timeZone: "UTC",
     locale: "en-US",
     accent: "#146452",
@@ -577,6 +684,7 @@ async function checkOwners(item, other, profile, op) {
       route,
     );
   await checkBranding(item, other, post);
+  await checkWebsite(item, other, post, profile);
   const clients = [
     new Client({ connectionString: item.env.DATABASE_URL }),
     new Client({ connectionString: item.env.DATABASE_URL }),
@@ -794,6 +902,10 @@ try {
           profile.owner,
         ]);
         assert.equal((await item.get("/admin/settings", item.session)).status, 404);
+        assert.equal(
+          (await item.get("/admin/settings/website?preview=1", item.session)).status,
+          404,
+        );
         assert.equal((await postOwner(new URLSearchParams())).status, 403);
         for (const module of [
           "overview",
@@ -833,6 +945,7 @@ try {
       assert.equal((await item.get("/admin/overview", item.session)).status, 404);
       await readPhoto(item.session, 404);
       assert.equal((await item.get("/admin/settings", item.second)).status, 404);
+      assert.equal((await item.get("/admin/settings/website?preview=1", item.second)).status, 404);
       assert.equal(
         (await item.get("/admin", item.session)).headers.get("location"),
         "/admin/sign-in",

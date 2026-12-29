@@ -75,3 +75,20 @@ export function assetPath(id: string) {
     throw Error("Invalid image identifier");
   return "/brand/" + id;
 }
+
+export const weekdays = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+] as const;
+export function socialProfile(link: string, network: "instagram" | "facebook") {
+  const match =
+    /^https:\/\/(?:www\.)?(instagram|facebook)\.com\/([a-z0-9_][a-z0-9._-]{0,79})\/?$/i.exec(link);
+  if (!match || match[1]!.toLowerCase() !== network || match[2]!.includes(".."))
+    throw Error("Invalid social profile");
+  return "https://www." + network + ".com/" + match[2];
+}

@@ -53,6 +53,12 @@ export async function owner() {
     origin,
     key,
     verifySession: async () => user,
+    refreshWebsite(published) {
+      invalidateConfiguration();
+      revalidatePath("/admin/settings/website");
+      revalidatePath("/admin/settings");
+      if (published) revalidatePath("/");
+    },
     invalidate: refreshOwnerViews,
   });
 }

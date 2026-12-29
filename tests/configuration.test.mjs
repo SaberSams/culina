@@ -803,3 +803,119 @@ test("002 upgrade and public image edits preserve prior bytes on failed replace 
   assert.equal(history[3].snapshot.branding.logo, undefined);
   assert.equal((await rows(a, "SELECT * FROM culina_config.brand_assets")).length, 0);
 });
+
+test("website publication isolates drafts, rejects stale previews and refreshes only after commit", async (t) => {
+  preferences(t);
+  delete process.env.CULINA_DEV_ACCENT;
+  const { ownerContext } = await import("../starter/lib/owner.ts");
+  const { draftFields } = await import("../starter/lib/website.ts");
+  const a = await database(t),
+    b = await database(t);
+  for (const db of [a, b]) await installPlatform(db, runtime, init);
+  const original = await readConfiguration(a);
+  const refresh = [];
+  const context = {
+    db: a,
+    origin: "https://a.test",
+    key: Buffer.alloc(32),
+    verifySession: async () => owner,
+    lookup: async () => ({ role: "owner", active: true, actorId: "101" }),
+    invalidate: assert.fail,
+    refreshWebsite: async (publicChange) =>
+      refresh.push([(await readConfiguration(a)).revision, publicChange]),
+  };
+  const editor = await ownerContext(context);
+  const other = await ownerContext({ ...context, db: b, origin: "https://b.test" });
+  const live = async (db) => publicConfig((await readConfiguration(db)).settings);
+  function form(kind, revision, extra = {}) {
+    const f = new FormData();
+    if (kind === "draft") for (const key of draftFields) f.set(key, "");
+    for (const [k, v] of Object.entries({
+      kind,
+      revision: String(revision),
+      proof: editor.sign(kind, revision),
+      confirm: "yes",
+      ...extra,
+    }))
+      f.set(k, v);
+    return f;
+  }
+  const draft = (revision, patch = {}) =>
+    form("draft", revision, {
+      headline: "Private headline",
+      description: "First description",
+      timeZone: "America/Los_Angeles",
+      Sunday: "22:00-02:00",
+      locations: "Market Hall\r\nOld Wharf",
+      instagram: "https://instagram.com/example",
+      email: "mill@example.test",
+      ...patch,
+    });
+  assert.equal(await other.save(draft(1)), "invalid");
+  assert.equal(await editor.save(draft(1)), "saved");
+  assert.equal(await editor.save(draft(1)), "conflict");
+  assert.equal((await live(a)).description, original.settings.website.description);
+  assert.doesNotMatch(JSON.stringify(await live(a)), /Private headline|Market Hall|mill@example/);
+  const before = (await editor.read()).settings.website.draft;
+  assert.deepEqual(before.hours, [
+    { day: 1, opens: "00:00", closes: "02:00" },
+    { day: 7, opens: "22:00", closes: "24:00" },
+  ]);
+  for (const patch of [
+    { timeZone: "Area/Nowhere" },
+    { Monday: "01:00-09:00" },
+    { Sunday: "22:00-22:00" },
+    { Monday: "09:00-25:00" },
+    { email: "not-an-email" },
+    { locations: "Same\nSame" },
+    { instagram: "javascript:alert(1)" },
+    { instagram: "https://instagram.com.evil.test/me" },
+    { facebook: "https://facebook.com@evil.test/me" },
+    { facebook: "https://facebook.com/redirect?url=evil" },
+    { instagram: "https://www.instagram.com/%2f%2fevil" },
+  ]) {
+    assert.equal(await editor.save(draft(2, patch)), "content", JSON.stringify(patch));
+  }
+  assert.deepEqual((await editor.read()).settings.website.draft, before);
+  assert.equal(await editor.save(form("publish", 2, { headline: "forged" })), "invalid");
+  assert.equal(await editor.save(form("publish", 2, { confirm: "no" })), "invalid");
+  assert.equal(await editor.save(form("publish", 2)), "saved");
+  assert.deepEqual((await live(a)).homepage, before);
+  assert.equal((await live(b)).homepage, undefined);
+  assert.equal(
+    await editor.save(draft(3, { description: "Next draft", timeZone: "Asia/Manila" })),
+    "saved",
+  );
+  assert.equal(await editor.save(form("publish", 2)), "conflict");
+  assert.equal((await live(a)).description, "First description");
+  assert.equal((await live(a)).homepage.timeZone, "America/Los_Angeles");
+  assert.equal(await editor.save(form("withdraw", 4)), "saved");
+  assert.equal((await live(a)).description, "");
+  assert.equal((await live(a)).homepage, undefined);
+  assert.equal((await editor.read()).settings.website.draft.description, "Next draft");
+  assert.deepEqual(refresh, [
+    [2, false],
+    [3, true],
+    [4, false],
+    [5, true],
+  ]);
+  await a.exec(
+    "ALTER TABLE culina_config.configuration_audit ADD CONSTRAINT reject_site CHECK(revision<6)",
+  );
+  await assert.rejects(editor.save(form("publish", 5)));
+  assert.equal(refresh.length, 4);
+  assert.equal((await live(a)).homepage, undefined);
+  await a.exec("ALTER TABLE culina_config.configuration_audit DROP CONSTRAINT reject_site");
+  const retry = await ownerContext({
+    ...context,
+    refreshWebsite: async () => {
+      throw Error("refresh interrupted");
+    },
+  });
+  assert.equal(await retry.save(form("publish", 5)), "refresh");
+  assert.equal(await editor.save(form("publish", 5)), "conflict");
+  assert.equal((await live(a)).homepage.timeZone, "Asia/Manila");
+  assert.equal((await live(a)).timeZone, original.settings.timeZone);
+  assert.deepEqual((await readConfiguration(a)).settings.locations, original.settings.locations);
+  assert.deepEqual(await readConfiguration(b), original);
+});

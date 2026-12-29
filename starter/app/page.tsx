@@ -9,7 +9,12 @@ export default async function Home() {
       name={config.name}
       theme={config.storefrontTheme}
       logo={config.publicLogo}
-      view={{ kind: "home", description: config.description, hero: config.publicHero }}
+      view={{
+        kind: "home",
+        description: config.description,
+        hero: config.publicHero,
+        content: config.homepage,
+      }}
     />
   );
 }

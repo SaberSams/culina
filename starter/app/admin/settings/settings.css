@@ -21,7 +21,7 @@
   border-radius: 0.6rem;
   padding: 1rem;
 }
-.owner-settings :is(input:not([type="checkbox"]), select, button) {
+.owner-settings :is(input:not([type="checkbox"]), select, textarea, button) {
   font: inherit;
   width: 100%;
   min-width: 0;
@@ -92,4 +92,17 @@
 }
 .brand-editor form + form button {
   background: #812927;
+}
+.owner-settings legend {
+  font-weight: 700;
+}
+.website-preview {
+  padding: 1rem clamp(1rem, 6vw, 6rem);
+  background: #e6f6ed;
+  color: #173730;
+  font-family: system-ui, sans-serif;
+  gap: 0.35rem;
+}
+.website-preview form {
+  max-width: 32rem;
 }

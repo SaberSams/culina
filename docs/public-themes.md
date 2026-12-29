@@ -27,7 +27,7 @@ An unknown field, unsafe color, accessor or unsupported component discards the e
 
 The host selects the installation and supplies only enabled navigation destinations. The [menu](../starter/app/menu/page.tsx) and [schedule](../starter/app/schedule/page.tsx) routes check visibility before calling the existing public projection. Keep approval, withdrawal and evidence checks there. The shell cannot authorize a listing. Never pass raw store rows, settings snapshots, account or dashboard data to a theme.
 
-The home view receives the public description. Product cards use display text, variant labels, availability, USD prices and reviewed statements. Events use public names, addresses, dates, local hours and the displayed time zone. React escapes text. Slot choices cannot add destinations, fetch records or load external code.
+The home view receives the original public description until the first publication or withdrawal. Only published homepage content can supply a headline, contact details, weekly hours, sales locations and social links. The [owner preview](business-configuration.md#homepage-publication) passes a saved draft to the same renderer on a separate private route. Public routes ignore preview parameters. Product cards use display text, variant labels, availability, USD prices and reviewed statements. Events use public names, addresses, dates, local hours and the displayed time zone. React escapes text. Slot choices cannot add destinations, fetch records or load external code.
 
 ## Extending and checking
 

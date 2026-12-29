@@ -1,3 +1,4 @@
+import { draftFields, draftLimit, websiteChange } from "./website.ts";
 import { prepareImage, type ImageEdit } from "./brand-images.ts";
 import { createHmac } from "node:crypto";
 import { resolvePrincipal, type Identity, type Lookup } from "@sabersams/culina-auth";
@@ -16,6 +17,7 @@ type Context = {
   lookup: Lookup;
   verifySession: () => Promise<Identity | null>;
   invalidate: () => void | Promise<void>;
+  refreshWebsite?: (published: boolean) => void | Promise<void>;
   origin: string;
   key: Buffer;
 };
@@ -59,6 +61,7 @@ export async function ownerContext(context: Context) {
       const field = (name: string) => String(form.get(name) ?? "");
       const kind = field("kind");
       const revision = Number(field("revision"));
+      const website = kind === "draft" || kind === "publish" || kind === "withdraw";
       const access = kind === "add" || kind === "access";
       const target = field("target");
       const upload = kind === "logo" || kind === "hero";
@@ -68,29 +71,30 @@ export async function ownerContext(context: Context) {
         "revision",
         "proof",
         "confirm",
-        ...(upload
-          ? ["image", "alt"]
-          : access
-            ? ["target", "targetRole", "status"]
-            : kind === "profile"
-              ? [
-                  "name",
-                  "description",
-                  "timeZone",
-                  "locale",
-                  "accent",
-                  "sidebar",
-                  "email",
-                  "phone",
-                  "address",
-                  "businessType",
-                  "preferredUnits",
-                  "paper",
-                  "heading",
-                ]
-              : kind === "modules"
-                ? modules
-                : []),
+        ...(kind === "draft"
+          ? draftFields
+          : upload
+            ? ["image", "alt"]
+            : access
+              ? ["target", "targetRole", "status"]
+              : kind === "profile"
+                ? [
+                    "name",
+                    "timeZone",
+                    "locale",
+                    "accent",
+                    "sidebar",
+                    "email",
+                    "phone",
+                    "address",
+                    "businessType",
+                    "preferredUnits",
+                    "paper",
+                    "heading",
+                  ]
+                : kind === "modules"
+                  ? modules
+                  : []),
       ];
       for (const [name, value] of form)
         if (
@@ -98,7 +102,8 @@ export async function ownerContext(context: Context) {
           form.getAll(name).length !== 1 ||
           (name === "image"
             ? typeof value === "string"
-            : typeof value !== "string" || value.length > 300)
+            : typeof value !== "string" ||
+              value.length > (kind === "draft" ? draftLimit(name) : 300))
         )
           return "invalid";
       if (
@@ -151,7 +156,12 @@ export async function ownerContext(context: Context) {
       let input;
       let image: ImageEdit | undefined;
       try {
-        if (upload || remove) {
+        if (website) {
+          input = parseBusinessSettings({
+            ...settings,
+            website: websiteChange(settings, kind, form),
+          });
+        } else if (upload || remove) {
           const slot = kind === "logo" || kind === "remove-logo" ? "logo" : "hero";
           const branding = { paper: "cream", heading: "system", ...settings.branding };
           if (remove) {
@@ -197,7 +207,6 @@ export async function ownerContext(context: Context) {
                 }
               : {}),
             name: field("name"),
-            website: { description: field("description") },
             businessType: field("businessType"),
             locale: field("locale"),
             timeZone: field("timeZone"),
@@ -209,11 +218,18 @@ export async function ownerContext(context: Context) {
           });
         } else return "invalid";
       } catch {
-        return upload ? "image" : kind === "modules" ? "modules" : "invalid";
+        return website ? "content" : upload ? "image" : kind === "modules" ? "modules" : "invalid";
       }
       try {
         const result = await editConfiguration(
-          { db, verifySession: async () => verified, invalidate },
+          {
+            db,
+            verifySession: async () => verified,
+            invalidate:
+              website && context.refreshWebsite
+                ? () => context.refreshWebsite!(kind !== "draft")
+                : invalidate,
+          },
           revision,
           input,
           image,

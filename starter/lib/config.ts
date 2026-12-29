@@ -62,7 +62,11 @@ export function publicConfig(stored: BusinessSettings) {
     settings,
     plan,
     navigation: business.navigation,
-    description: business.website.description,
+    description:
+      business.website.published === null
+        ? ""
+        : (business.website.published?.description ?? business.website.description),
+    homepage: business.website.published ?? undefined,
     stockName: business.locations.find((location) => location.id === locationId)!.name,
     sizes: { 1: "Single", 2: "Pair" },
   };
