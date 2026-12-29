@@ -14,18 +14,15 @@ Use only the role needed. [Architect](.agents/skills/architect/SKILL.md) designs
 
 ## Commands
 
-Run from the npm workspace root with Node 22.14+ on 22.x or Node 24+. Use strict TypeScript, Next.js, React and PostgreSQL.
+Run `npm ci --ignore-scripts` and `npm run check`. Use the CI PostgreSQL service for concurrency tests. Keep documentation, examples and public export maps consistent. Consult [API reference](docs/api.md), [security policy](SECURITY.md) and [contributing](CONTRIBUTING.md). Run executable examples, check relative links, and report any unrun verification. Do not restage and publish an existing package version after changing its archived README. Document compatibility, upgrades, security implications and rollback in the PR. Do not change code in documentation-only PRs except comments when necessary.
 
-- Before handoff run `npm ci --ignore-scripts`, then `npm run check`. This covers lint, formatting, types, workspace builds, tests, package consumers and reference checks.
-- For focused work use `npm run build`, `npm run lint` or `npm test`. Use `npm run platform:build` or `npm run demo:build` for the affected host.
-- Check relevant [CI jobs](.github/workflows/ci.yml), including PostgreSQL concurrency. Run changed examples, check relative links and report unrun checks. See [verification](docs/verification.md).
+## Team Execution Rules (OpenAI Codex Core)
+1. On pushback: When the user challenges your work, evaluate the feedback on its merits. If your reasoning still holds, defend it. If you're unsure, investigate further. If you were wrong, acknowledge the specific mistake and correct it.
+2. On blockers: If your chosen approach creates an obstacle causing you to stop or pause work, change your approach within the task scope and continue unless the user's instructions, an applicable policy, or a genuine technical dependency independently requires that condition.
+3. On long runs: During ongoing work, aim to send a brief commentary update roughly every 60 seconds. Send the update at a natural time after the step you are working on. Then carry on with the task.
 
-## Boundaries
-
-- Branch from `dev` and open PRs into `dev`. Preserve SHA-256 Git support. Require explicit approval for merges, force pushes, changes to `main`, deployments, releases and downstream applications.
-- Follow [archive policy](docs/releases.md). Leave unrelated candidates alone. Publication requires manual dispatch of the approved pinned version. Never republish a changed archive at the same version. Pushes and PRs must not publish.
-- Stay within repository scope. Never read or print real `.env` files, API keys or credentials. Keep business data, branding and deployment settings out of shared logic.
-- Use synthetic fixtures and disposable databases only. Never touch live data or rewrite historical SQL or checksums. Destructive resets require explicit approval.
-- Enforce [server authorization](SECURITY.md) for reads and writes. Derive actors from verified sessions. Preserve installation isolation, transaction scope, audit history and disabled data. Keep migrations operator-only.
-- Keep the [platform, demo and standalone export](docs/decisions/005-framework.md) distinct. Separate browser, server and operator imports. Check export maps and tests for [API changes](docs/api.md). Never import another package’s private output.
-- Follow [contributing](CONTRIBUTING.md). Keep docs, examples and exports aligned. Documentation-only work may change necessary comments, never behavior. Describe compatibility, upgrades, security and rollback in the PR.
+## Hard Boundaries
+- Never read or print .env files, API keys, or credentials.
+- Never run destructive database resets, force pushes, or external deploys without user confirmation.
+- Stay inside repo scope. If an external call fails twice, log it in PROGRESS.md and use a testable mock.
+- Leave lint, typecheck, and relevant tests green before handoff.
