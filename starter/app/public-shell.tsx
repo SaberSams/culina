@@ -1,7 +1,10 @@
+import type { WebsiteContent } from "../lib/business-settings.ts";
 import type { CSSProperties } from "react";
 import type { Listing } from "@sabersams/culina-catalog";
 import {
   assetPath,
+  weekdays,
+  socialProfile,
   type BrandImage,
   resolvePublicTheme,
   type ThemeOptions,
@@ -23,7 +26,7 @@ type MarketCard = Readonly<{
   end: string;
 }>;
 export type PublicView =
-  | { kind: "home"; description: string; hero?: BrandImage }
+  | { kind: "home"; description: string; hero?: BrandImage; content?: WebsiteContent }
   | { kind: "menu"; products: readonly ProductCard[] }
   | { kind: "schedule"; timeZone: string; markets: readonly MarketCard[] };
 
@@ -161,15 +164,88 @@ export function Storefront({
       </header>
       <main>
         {view.kind === "home" ? (
-          <div className={view.hero ? "store-feature" : undefined}>
-            <Hero name={name} pages={pages} description={view.description} />
-            {view.hero && <img src={assetPath(view.hero.id)} alt={view.hero.alt} />}
-          </div>
+          <>
+            <div className={view.hero ? "store-feature" : undefined}>
+              <Hero
+                name={view.content?.headline ?? name}
+                pages={pages}
+                description={view.content?.description ?? view.description}
+              />
+              {view.hero && <img src={assetPath(view.hero.id)} alt={view.hero.alt} />}
+            </div>
+            {view.content && <Visit content={view.content} />}
+          </>
         ) : (
           <Listings view={view} layout={slots.listings} />
         )}
       </main>
       <footer>{name}</footer>
+    </div>
+  );
+}
+
+function Visit({ content }: { content: WebsiteContent }) {
+  const { contact, locations, hours, timeZone, social } = content;
+  const networks = ["instagram", "facebook"] as const;
+  return (
+    <div className="store-grid store-visit">
+      {hours.length > 0 && (
+        <section className="store-card">
+          <h2>Weekly hours</h2>
+          <p>Local time · {timeZone}</p>
+          <dl>
+            {weekdays.map((day, i) => {
+              const shifts = hours.filter((h) => h.day === i + 1);
+              return (
+                <div key={day}>
+                  <dt>{day}</dt>
+                  <dd>
+                    {shifts.length
+                      ? shifts.map((h) => h.opens + "–" + h.closes).join(", ")
+                      : "Closed"}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
+      )}
+      {locations.length > 0 && (
+        <section className="store-card">
+          <h2>Where to find us</h2>
+          <ul>
+            {locations.map((location) => (
+              <li key={location}>{location}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {(contact.email ||
+        contact.phone ||
+        contact.address ||
+        social.instagram ||
+        social.facebook) && (
+        <section className="store-card">
+          <h2>Contact</h2>
+          {contact.address && <p>{contact.address}</p>}
+          {contact.email && (
+            <a href={"mailto:" + encodeURIComponent(contact.email).replace("%40", "@")}>
+              {contact.email}
+            </a>
+          )}
+          {contact.phone && (
+            <a href={"tel:" + contact.phone.replace(/[^+0-9]/g, "")}>{contact.phone}</a>
+          )}
+          {networks.map(
+            (network) =>
+              social[network] && (
+                <a key={network} rel="noreferrer" href={socialProfile(social[network], network)}>
+                  {network === "instagram" ? "Instagram" : "Facebook"}
+                </a>
+              ),
+          )}
+        </section>
+      )}
     </div>
   );
 }

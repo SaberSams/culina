@@ -146,3 +146,36 @@ test("logo and homepage image render with escaped alternatives and fixed local p
   assert.match(html, /alt="&lt;Fresh&gt; bread"/);
   assert.throws(() => render({ ...truck, logo: { ...logo, id: "//example.test" } }), /identifier/);
 });
+
+test("homepage shows escaped public details and weekly local times without clock-dependent conversion", () => {
+  const content = {
+    headline: "Morning <rolls>",
+    description: "Fresh & local",
+    timeZone: "America/Los_Angeles",
+    contact: { phone: "+1 (555) 555-0100", email: "shop@example.test" },
+    locations: ["Waterfront"],
+    social: { instagram: "https://instagram.com/fictionalmill" },
+    hours: [{ day: 7, opens: "01:00", closes: "04:00" }],
+  };
+  const page = () => render({ ...truck, view: { ...truck.view, content } });
+  const html = page();
+  assert.match(html, /Morning &lt;rolls&gt;/);
+  assert.match(html, /Fresh &amp; local/);
+  assert.match(html, /href="tel:\+15555550100"/);
+  assert.match(html, /href="https:\/\/www.instagram.com\/fictionalmill"/);
+  assert.match(html, /Sunday.*01:00–04:00/);
+  assert.match(html, /America\/Los_Angeles/);
+  assert.doesNotMatch(html, /Lunch by the river/);
+  assert.equal(page(), html);
+  assert.throws(
+    () =>
+      render({
+        ...truck,
+        view: {
+          ...truck.view,
+          content: { ...content, social: { instagram: "javascript:alert(1)" } },
+        },
+      }),
+    /Invalid social/,
+  );
+});

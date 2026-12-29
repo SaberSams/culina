@@ -121,6 +121,7 @@ export default async function Settings({
         </p>
         <nav aria-label="Settings sections">
           <a href="#profile">Business</a>
+          <a href="/admin/settings/website">Website content</a>
           <a href="#branding">Branding</a>
           <a href="#modules">Modules</a>
           <a href="#accounts">Access</a>
@@ -128,7 +129,10 @@ export default async function Settings({
         <div id="profile">
           <DashboardPanel title="Business profile">
             <form method="post" action={path + "/save"}>
-              <p>The name, description and accent appear on your public website.</p>
+              <p>
+                The name and theme go live when saved. Manage public contact details and hours in
+                Website content.
+              </p>
               {hidden("profile", revision)}
               <div className="fields">
                 <label>
@@ -146,15 +150,6 @@ export default async function Settings({
                       ),
                     )}
                   </select>
-                </label>
-                <label>
-                  Website description
-                  <input
-                    required
-                    name="description"
-                    maxLength={300}
-                    defaultValue={s.website.description}
-                  />
                 </label>
                 <label>
                   Locale (en-US)

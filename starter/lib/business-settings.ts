@@ -1,4 +1,4 @@
-import { assetPath, type Branding } from "./public-theme.ts";
+import { socialProfile, assetPath, type Branding } from "./public-theme.ts";
 import {
   configurePresentation,
   type DashboardModule,
@@ -34,7 +34,11 @@ export type BusinessSettings = DashboardPresentation &
     hours: readonly Hours[];
     contact: Contact;
     theme: Readonly<{ accent: string; sidebar: string }>;
-    website: Readonly<{ description: string }>;
+    website: Readonly<{
+      description: string;
+      draft?: WebsiteContent;
+      published?: WebsiteContent | null;
+    }>;
     navigation: readonly (typeof pages)[number][];
     enabledModules: readonly DashboardModule[];
   }>;
@@ -163,7 +167,11 @@ export function parseBusinessSettings(input: unknown): BusinessSettings {
   if (typeof data.timeZone !== "string") throw Error("Missing business time zone");
   const { businessType = "other", theme = {}, navigation = pages } = data;
   const { accent = "#146452", sidebar = "#173730" } = record(theme, ["accent", "sidebar"]);
-  const { description } = record(data.website, ["description"]);
+  const { description, draft, published } = record(data.website, [
+    "description",
+    "draft",
+    "published",
+  ]);
   const primaryLocationId = text(data.primaryLocationId, 63, slug);
   const locations = list(data.locations, 100, (item) => {
     const { id, name } = record(item, ["id", "name"]);
@@ -193,7 +201,13 @@ export function parseBusinessSettings(input: unknown): BusinessSettings {
     hours: operatingHours(data.hours),
     contact: contactDetails(data.contact),
     theme: Object.freeze({ accent: text(accent, 7, color), sidebar: text(sidebar, 7, color) }),
-    website: Object.freeze({ description: text(description, 300) }),
+    website: Object.freeze({
+      description: text(description, 300),
+      ...(draft === undefined ? {} : { draft: websiteContent(draft) }),
+      ...(published === undefined
+        ? {}
+        : { published: published === null ? null : websiteContent(published) }),
+    }),
     navigation: selection(navigation, pages, "home"),
     enabledModules: enabledModules(data.enabledModules),
   });
@@ -253,5 +267,48 @@ function parseBranding(input: unknown): Branding {
     heading: choice(heading, ["system", "serif"] as const),
     ...(logo === undefined ? {} : { logo: image(logo) }),
     ...(hero === undefined ? {} : { hero: image(hero) }),
+  });
+}
+
+export type WebsiteContent = Readonly<{
+  headline: string;
+  description: string;
+  timeZone: string;
+  contact: Contact;
+  locations: readonly string[];
+  hours: readonly Hours[];
+  social: Readonly<{ instagram?: string; facebook?: string }>;
+}>;
+
+export function websiteContent(input: unknown): WebsiteContent {
+  const data = record(input, [
+    "headline",
+    "description",
+    "contact",
+    "locations",
+    "hours",
+    "social",
+    "timeZone",
+  ]);
+  if (typeof data.timeZone !== "string") throw Error("Missing time zone");
+  const { timeZone } = configurePresentation({ timeZone: data.timeZone });
+  const { instagram, facebook } = record(data.social, ["instagram", "facebook"]);
+  const locations = list(data.locations, 12, (v) => text(v, 200));
+  if (new Set(locations).size !== locations.length) throw Error("Duplicate location");
+  return Object.freeze({
+    headline: text(data.headline, 100),
+    description: text(data.description, 300),
+    timeZone,
+    contact: contactDetails(data.contact),
+    locations,
+    hours: operatingHours(data.hours),
+    social: Object.freeze({
+      ...(instagram === undefined
+        ? {}
+        : { instagram: socialProfile(text(instagram, 160), "instagram") }),
+      ...(facebook === undefined
+        ? {}
+        : { facebook: socialProfile(text(facebook, 160), "facebook") }),
+    }),
   });
 }

@@ -135,3 +135,28 @@
   object-fit: contain;
   border-radius: 0.75rem;
 }
+.store-visit {
+  margin-block: 2rem;
+}
+.store-visit dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding-block: 0.55rem;
+  border-top: 1px solid #d8ded1;
+}
+.store-visit dt {
+  font-weight: 700;
+}
+.store-visit dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.store-visit a {
+  display: flex;
+  max-width: 100%;
+}
+.store-visit li {
+  padding-block: 0.35rem;
+}

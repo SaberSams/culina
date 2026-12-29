@@ -20,15 +20,25 @@ export async function POST(request: Request) {
   )
     return deny();
   let result: string;
+  let website = false;
+  let preview = false;
   try {
     const editor = await owner();
     if (!editor) return deny();
     const form = await readOwnerForm(request);
+    const kind = form?.get("kind");
+    website = kind === "draft" || kind === "publish" || kind === "withdraw";
+    preview = kind === "draft";
     result = form ? await editor.save(form) : "image";
   } catch {
     result = "unknown";
   }
   if (result === "denied") return deny();
-  const path = result === "exit" ? "/admin" : "/admin/settings?result=" + result + "#feedback";
+  const path =
+    result === "exit"
+      ? "/admin"
+      : website && preview && result === "saved"
+        ? "/admin/settings/website?preview=1"
+        : "/admin/settings" + (website ? "/website" : "") + "?result=" + result + "#feedback";
   return new Response(null, { status: 303, headers: { ...headers, Location: origin + path } });
 }
