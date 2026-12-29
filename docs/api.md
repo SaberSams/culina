@@ -48,6 +48,8 @@ The [admin registry entry](../packages/admin/README.md#module-registry) exposes 
 
 The last four functions and `initializeModules(db, config)` are available only from `/migrations`. The module installer returns the applied names. The read-only `/installation` entry provides `installationPlan(config)` for synchronous validation and `checkInstallation(session, config)` for asynchronous startup checks. Use the exported `InstallationError.state` on caught installation errors to distinguish `partial`, `drifted` and `incompatible`. Driver and input errors remain separate. See [startup configuration](business-configuration.md#server-startup). Failures reject; do not retry ambiguous commits until the ledger or persisted state is checked. Details: [database package](../packages/db/README.md).
 
+The operator-only `provision` accepts optional `deferOwner: true` for [verified first sign-in](platform.md#configure-an-installation). It validates the same bootstrap inputs and reserves stock without inserting an account. This mode rejects an existing account or location. Resume through the platform checkpoint. Omitting the flag keeps the existing provision-and-retry behavior.
+
 ## Kitchen factory
 
 `createKitchen(settings: KitchenSettings)` validates configuration synchronously and returns a frozen object of asynchronous operations plus a destination-aware order validator. All identifiers below are strings except flags, revisions and the specified mode. Actor means the verified active owner's GitHub subject, not a client-supplied ID. Read methods do not authenticate callers.

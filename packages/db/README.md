@@ -8,6 +8,8 @@ Private PostgreSQL package for Node.js. Each installation owns a dedicated datab
 2. Call initialize(db) explicitly. It installs a neutral baseline, a single writable location policy and an independent checksummed ledger. No users or locations exist yet.
 3. Call provision(db, { ownerGithubId, locationId, locationName }) from an operator-only process. Use the verified numeric GitHub provider subject as text. Provisioning is supported only for the fresh installation path. Use a lowercase location slug. Subsequent matching calls preserve edits. Conflicts or disabled owners fail closed. Do not expose provisioning as a public route.
 
+The platform uses `provision(db, { ownerGithubId, locationId, locationName, deferOwner: true })` inside its operator checkpoint. This reserves stock once and leaves membership empty. Any existing location or account conflicts in this mode. The platform must complete operator authorization and verified GitHub sign-in separately. Resume through the platform command after interruption. Other callers can omit the flag to keep the original behavior.
+
 ## Existing installation
 
 Use initialize(db, { kind: "adopt", locationId, prepare }) only inside a host-specific adapter. The caller must ensure its original migration history is verified and coordinated before adoption. Culina calls prepare only on the first adoption (no ledger entries); it is not rerun after installation. The prepare callback removes superseded constraints and triggers in the same transaction on first adoption. It must never commit. The schema must already be at the agreed baseline. New stock writes require the selected active location. Legacy locations, balances and receipts remain intact.

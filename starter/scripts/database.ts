@@ -1,7 +1,7 @@
 import { withDatabase } from "@sabersams/culina-db";
 import { requireInstallation } from "../lib/installation.ts";
 import { ImportRequired } from "./configuration.ts";
-import { initializePlatform, setupTarget } from "./initialize.ts";
+import { authorizeOwner, initializePlatform, setupTarget } from "./initialize.ts";
 import { readConfiguration } from "../lib/configuration.ts";
 import { checkInstallation } from "@sabersams/culina-db/installation";
 import { market, product, review, evidence } from "@sabersams/culina-catalog/listings";
@@ -136,9 +136,20 @@ async function main() {
     }
     return;
   }
-  if (command !== "init" && command !== "upgrade") throw Error("Choose init, upgrade or sample");
+  if (!["init", "upgrade", "authorize-owner"].includes(command ?? ""))
+    throw Error("Unknown operator command");
   const migration = databaseUrl("MIGRATION_DATABASE_URL");
   const target = setupTarget(runtime, migration);
+  if (command === "authorize-owner") {
+    const subject = ownerId();
+    await withDatabase(connection(migration), (operator) =>
+      withDatabase(connection(runtime), (reader) =>
+        authorizeOwner(operator, reader, target, subject),
+      ),
+    );
+    console.log("Owner authorization issued. Complete a new GitHub sign-in within 15 minutes.");
+    return;
+  }
   const operation =
     command === "init"
       ? { kind: "init" as const, ownerGithubId: ownerId() }

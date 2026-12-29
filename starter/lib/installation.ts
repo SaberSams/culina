@@ -27,26 +27,36 @@ export function endpoint(url: string) {
 }
 
 /** Read only the public-to-runtime part of the operator binding. No unbound fallback after setup. */
-export async function installationState(tx: Reader, expected: string | undefined) {
+export async function installationState(
+  tx: Reader,
+  expected: string | undefined,
+  verifying = false,
+) {
   const present = await tx.query("SELECT to_regnamespace('culina_setup') IS NOT NULL AS managed");
   if (present.rows[0]?.managed === false) return expected ? "partial" : "unbound";
   if (!expected) return "target";
   const { rows } = await tx.query(
-    `SELECT stage, id=$1::uuid AND database_name=current_database() AND
+    `SELECT stage, owner_pending, id=$1::uuid AND database_name=current_database() AND
             runtime_login=current_user AND session_user=current_user AS matches
      FROM culina_setup.installation`,
     [expected],
   );
   if (rows.length !== 1 || rows[0].matches !== true) return "target";
+  if (
+    rows[0].owner_pending === true &&
+    (rows[0].stage === "ready" || (verifying && rows[0].stage === "installed"))
+  )
+    return "claim";
   if (rows[0].stage === "ready") return "ready";
   if (rows[0].stage === "installed") return "installed";
   return "partial";
 }
 
-export async function requireInstallation(tx: Reader) {
+export async function requireInstallation(tx: Reader, onPending?: () => never) {
   const state = await installationState(
     tx,
     process.env.CULINA_INSTALLATION_ID === undefined ? undefined : installationId(),
   );
+  if (state === "claim") onPending?.();
   if (state !== "ready" && state !== "unbound") throw Error("Installation unavailable");
 }

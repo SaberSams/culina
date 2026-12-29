@@ -1,8 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { initialize, provision, initializeModules } from "@sabersams/culina-db/migrations";
+import {
+  initialize,
+  provision,
+  initializeModules,
+  migrateApplication,
+} from "@sabersams/culina-db/migrations";
 import {
   installationPlan,
   checkInstallation,
@@ -32,6 +38,45 @@ async function fresh(t) {
   await provision(db, { locationId, ownerGithubId: actor, locationName: "Test" });
   return db;
 }
+
+test("deferred provisioning reserves stock once without creating or later adding membership", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await initialize(db);
+  const hold = { locationId, ownerGithubId: actor, locationName: "Test", deferOwner: true };
+  assert.equal(await provision(db, hold), "created");
+  await assert.rejects(provision(db, hold), /Conflicting/);
+  await assert.rejects(provision(db, { ...hold, deferOwner: false }), /Conflicting/);
+  assert.deepEqual((await db.query("SELECT location_id FROM culina_stock_location")).rows, [
+    { location_id: locationId },
+  ]);
+  assert.deepEqual((await db.query("SELECT 1 FROM manager_accounts")).rows, []);
+});
+
+test("appending setup history preserves a previously bound owner and closes first claim", async (t) => {
+  const db = await fresh(t);
+  const sources = ["001_installation.sql", "002_owner_claim.sql"].map((name) => ({
+    name,
+    sql: readFileSync(new URL("../starter/scripts/setup/" + name, import.meta.url), "utf8"),
+  }));
+  const setup = { schema: "culina_setup", lockKey: [1129663561, 30], sources };
+  await migrateApplication(db, { ...setup, sources: sources.slice(0, 1) });
+  await db.query(
+    `INSERT INTO culina_setup.installation
+    (id,database_name,runtime_login,operator_login,initial_owner,stage)
+    VALUES($1,current_database(),'runtime',current_user,$2,'ready')`,
+    [randomUUID(), actor],
+  );
+  assert.deepEqual(await migrateApplication(db, setup), ["002_owner_claim.sql"]);
+  assert.deepEqual(await migrateApplication(db, setup), []);
+  assert.deepEqual(
+    (await db.query("SELECT owner_pending,claim_id FROM culina_setup.installation")).rows,
+    [{ owner_pending: false, claim_id: null }],
+  );
+  assert.deepEqual((await db.query("SELECT github_id,role,active FROM manager_accounts")).rows, [
+    { github_id: actor, role: "owner", active: true },
+  ]);
+});
 
 test("configuration distinguishes storage dependencies from module access", () => {
   assert.deepEqual(installationPlan(plan("purchasing", "recipes", "inventory")).required, []);

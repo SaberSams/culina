@@ -20,9 +20,13 @@ The general auth library recognizes GitHub and Google subjects; kitchen persiste
 
 Keep the operator login, initial owner ID and seed controls outside the application environment. Do not commit local settings, use production databases for testing or trust a production domain variable as evidence of a production deployment. Give each installation its own restricted database role, OAuth registration, canonical origin and session key. The application uses PostgreSQL membership to establish access. Signing in alone cannot create an owner.
 
+Fresh platform setup requires a separate operator authorization for the pinned GitHub subject. Keep the site protected until sign-in and readiness succeed. The [verified callback](starter/app/auth/callback/route.ts) uses the subject from GitHub and the attempt from encrypted state. Browser parameters cannot select an owner or an installation. The database trusts the server to verify GitHub. Restrict the runtime login to that service. It can execute the single-use claim function but cannot issue claims, read their audit rows or directly edit membership roles or status.
+
+A claim expires after 15 minutes. Replacement invalidates sign-ins already in progress. Completion never updates an existing account. Follow [first owner recovery](docs/platform.md#first-owner-recovery) after expiry or a lost response. Keep restored copies isolated from the original OAuth registration and session key.
+
 ## Request isolation
 
-The starter binds encrypted OAuth state and sessions to the configured origin, GitHub application, database host and database name. It rechecks the provider subject and reads the current active account from that installation. A mismatched subject fails even on reads. A role change, revocation or settings edit applies to subsequent requests. Do not cache personalized responses, photos or storefront projections. Previously delivered data cannot be recalled.
+The starter binds encrypted OAuth state and sessions to the configured origin, GitHub application, database host, database name and installation UUID when bound. It rechecks the provider subject and reads the current active account from that installation. A mismatched subject fails even on reads. A role change, revocation or settings edit applies to subsequent requests. Do not cache personalized responses, photos or storefront projections. Previously delivered data cannot be recalled.
 
 Reject submitted authority fields and unknown command inputs before loading records or invoking a mutation. The [request policy](docs/module-registry.md#request-policy) filters navigation, metrics and client props. Keep transactional owner and resource checks even after the route has authorized a request.
 

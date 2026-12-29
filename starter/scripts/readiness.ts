@@ -3,7 +3,8 @@ import { connection } from "../lib/storage.ts";
 
 const state = await readiness(connection);
 const message = `Culina readiness [${state}] ${guidance[state]}`;
-if (state === "ready") console.log(message);
+const claiming = process.argv[2] === "--claim";
+if (state === (claiming ? "claim" : "ready")) console.log(message);
 else {
   console.error(message);
   process.exitCode = 1;

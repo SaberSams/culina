@@ -152,6 +152,7 @@ test("OAuth state and sessions are scoped to the database, provider application 
  assert.equal(await login(),null);
  process.env.DATABASE_URL=db;
  const result=await login();
+ assert.equal(result.claim,null);
  globalThis.cookie=result.cookie;
  assert.deepEqual(await verifySession(),{provider:"github",subject:"101"});
  process.env.DATABASE_URL=db+"_other";
@@ -168,6 +169,22 @@ test("OAuth state and sessions are scoped to the database, provider application 
  now+=10000;
  assert.equal(await verifySession(),null);
  assert.equal(reads,4);
+ id=101;
+ const installation="10000000-0000-4000-8000-000000000001";
+ const attempt="20000000-0000-4000-8000-000000000002";
+ process.env.CULINA_INSTALLATION_ID=installation;
+ const pending=startLogin(attempt);
+ assert.ok(!pending.redirect.href.includes(attempt) && !pending.cookie.includes(attempt));
+ const finish=()=>finishLogin("synthetic",pending.redirect.searchParams.get("state"),pending.cookie);
+ assert.equal(await login(),null);
+ const candidate=await finish();
+ assert.equal(candidate.claim,attempt);
+ globalThis.cookie=candidate.cookie;
+ assert.deepEqual(await verifySession(),candidate.user);
+ process.env.CULINA_INSTALLATION_ID="30000000-0000-4000-8000-000000000003";
+ assert.equal(await finish(),null);
+ assert.equal(await verifySession(),null);
+ assert.equal(reads,6);
  `,
       entry,
     ],

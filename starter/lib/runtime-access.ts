@@ -46,8 +46,11 @@ const access: Record<string, Access> = {
 };
 
 const setup: Record<string, Access> = {
-  "culina_setup.installation": { read: ["id", "stage", "database_name", "runtime_login"] },
+  "culina_setup.installation": {
+    read: ["id", "stage", "database_name", "runtime_login", "owner_pending", "claim_id"],
+  },
   "culina_setup.schema_migrations": { read: [] },
+  "culina_setup.owner_claims": { read: [] },
 };
 
 function allows(grant: Columns | undefined, column: string) {
@@ -100,6 +103,12 @@ export async function runtimeAccess(
       "SELECT has_function_privilege('culina_config.change_access(text,text,text,boolean,integer,boolean)', 'EXECUTE') AS allowed",
     );
     if (procedure.rows[0]?.allowed !== true) return false;
+    if (managed) {
+      const claim = await session.query(
+        "SELECT has_function_privilege('culina_setup.accept_owner(uuid,uuid,text)', 'EXECUTE') AS allowed",
+      );
+      if (claim.rows[0]?.allowed !== true) return false;
+    }
   }
   // PostgreSQL may reorder WHERE predicates. Guard the sequence-only function
   // inside CASE so it cannot be evaluated for an ordinary table or index.
