@@ -179,3 +179,32 @@ test("homepage shows escaped public details and weekly local times without clock
     /Invalid social/,
   );
 });
+
+test("header and both heroes follow the same destinations, keyboard order and preview boundary", () => {
+  const links = (html) => [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
+  for (const profile of [truck, bakery]) {
+    const input = { ...profile, pages: ["home", "schedule", "menu"] };
+    const home = render(input);
+    assert.deepEqual(links(home), ["/", "/schedule", "/menu", "/admin", "/schedule", "/menu"]);
+    assert.match(home, /href="\/schedule" class="store-button"/);
+    assert.deepEqual(links(render({ ...input, pages: ["home", "schedule"] })), [
+      "/",
+      "/schedule",
+      "/admin",
+      "/schedule",
+    ]);
+    assert.deepEqual(links(render({ ...input, pages: ["home"] })), ["/", "/admin"]);
+    const preview = "/admin/settings/pages?preview=";
+    assert.deepEqual(links(render({ ...input, pagePreview: true })), [
+      preview + "home",
+      preview + "schedule",
+      preview + "menu",
+      "/admin",
+      preview + "schedule",
+      preview + "menu",
+    ]);
+    const menu = render({ ...input, view: { kind: "menu", products: [] } });
+    assert.match(menu, /href="\/menu" aria-current="page"/);
+    assert.equal(menu.match(/aria-current=/g).length, 1);
+  }
+});

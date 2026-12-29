@@ -16,6 +16,16 @@ const businessTypes = [
   "other",
 ] as const;
 const pages = ["home", "menu", "schedule"] as const;
+export type PublicPage = (typeof pages)[number];
+export type ListingOptions = Readonly<{
+  menuOrder: "recent" | "name" | "category";
+  marketDates: "all" | "next";
+}>;
+export type PageDraft = ListingOptions & { readonly navigation: readonly PublicPage[] };
+export const defaultListings: ListingOptions = Object.freeze({
+  menuOrder: "recent",
+  marketDates: "all",
+});
 type Location = Readonly<{ id: string; name: string }>;
 type Hours = Readonly<{ day: number; opens: string; closes: string }>;
 type Contact = Readonly<{ email?: string; phone?: string; address?: string }>;
@@ -38,8 +48,10 @@ export type BusinessSettings = DashboardPresentation &
       description: string;
       draft?: WebsiteContent;
       published?: WebsiteContent | null;
+      listings?: ListingOptions;
+      pagesDraft?: PageDraft;
     }>;
-    navigation: readonly (typeof pages)[number][];
+    navigation: readonly PublicPage[];
     enabledModules: readonly DashboardModule[];
   }>;
 
@@ -108,6 +120,26 @@ function selection<T extends string>(input: unknown, allowed: readonly T[], requ
   return values;
 }
 
+function listingOptions(input: unknown): ListingOptions {
+  const { menuOrder, marketDates } = record(input, ["menuOrder", "marketDates"]);
+  return Object.freeze({
+    menuOrder: choice(menuOrder, ["recent", "name", "category"] as const),
+    marketDates: choice(marketDates, ["all", "next"] as const),
+  });
+}
+
+function pageDraft(input: unknown): PageDraft {
+  const { navigation, menuOrder, marketDates } = record(input, [
+    "navigation",
+    "menuOrder",
+    "marketDates",
+  ]);
+  return Object.freeze({
+    navigation: selection(navigation, pages, "home"),
+    ...listingOptions({ menuOrder, marketDates }),
+  });
+}
+
 function contactDetails(input: unknown = {}): Contact {
   const { email, phone, address } = record(input, ["email", "phone", "address"]);
   return Object.freeze({
@@ -167,10 +199,12 @@ export function parseBusinessSettings(input: unknown): BusinessSettings {
   if (typeof data.timeZone !== "string") throw Error("Missing business time zone");
   const { businessType = "other", theme = {}, navigation = pages } = data;
   const { accent = "#146452", sidebar = "#173730" } = record(theme, ["accent", "sidebar"]);
-  const { description, draft, published } = record(data.website, [
+  const { description, draft, published, listings, pagesDraft } = record(data.website, [
     "description",
     "draft",
     "published",
+    "listings",
+    "pagesDraft",
   ]);
   const primaryLocationId = text(data.primaryLocationId, 63, slug);
   const locations = list(data.locations, 100, (item) => {
@@ -203,6 +237,8 @@ export function parseBusinessSettings(input: unknown): BusinessSettings {
     theme: Object.freeze({ accent: text(accent, 7, color), sidebar: text(sidebar, 7, color) }),
     website: Object.freeze({
       description: text(description, 300),
+      ...(listings === undefined ? {} : { listings: listingOptions(listings) }),
+      ...(pagesDraft === undefined ? {} : { pagesDraft: pageDraft(pagesDraft) }),
       ...(draft === undefined ? {} : { draft: websiteContent(draft) }),
       ...(published === undefined
         ? {}

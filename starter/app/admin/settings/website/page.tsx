@@ -4,6 +4,7 @@ import { owner } from "../../../../lib/host.ts";
 import { draftLimit } from "../../../../lib/website.ts";
 import { weekdays } from "../../../../lib/public-theme.ts";
 import { Storefront } from "../../../public-shell.tsx";
+import { publicationForms, save } from "../publication.tsx";
 import "../settings.css";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,6 @@ export const metadata = {
   referrer: "no-referrer" as const,
 };
 const path = "/admin/settings/website";
-const save = "/admin/settings/save";
 const messages = {
   saved: "Website updated. Check the live homepage below.",
   conflict:
@@ -42,23 +42,7 @@ export default async function Website({
   const { settings: s, revision } = await editor.read();
   const { draft, published } = s.website;
   const content = draft ?? published;
-  const hidden = (kind: string) => (
-    <>
-      <input type="hidden" name="kind" value={kind} />
-      <input type="hidden" name="revision" value={revision} />
-      <input type="hidden" name="proof" value={editor.sign(kind, revision)} />
-    </>
-  );
-  const confirm = (kind: string, message: string, label: string) => (
-    <form method="post" action={save}>
-      {hidden(kind)}
-      <label className="choice">
-        <input type="checkbox" name="confirm" value="yes" required />
-        {message}
-      </label>
-      <button type="submit">{label}</button>
-    </form>
-  );
+  const { hidden, confirm } = publicationForms(revision, editor.sign);
   if (preview) {
     if (!draft) notFound();
     const pages = s.enabledModules.includes("catalog") ? s.navigation : ["home" as const];
@@ -127,6 +111,9 @@ export default async function Website({
             live homepage.
           </p>
           <a href="/">View live homepage</a>
+          {s.enabledModules.includes("catalog") && (
+            <a href="/admin/settings/pages">Manage menu and schedule</a>
+          )}
           {draft && <a href={path + "?preview=1"}>Preview saved draft</a>}
         </div>
         <form method="post" action={save} encType="multipart/form-data">

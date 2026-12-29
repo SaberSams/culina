@@ -1,6 +1,7 @@
 import { canonicalOrigin } from "../../../../lib/environment.ts";
 import { readOwnerForm } from "../../../../lib/upload.ts";
 import { owner } from "../../../../lib/host.ts";
+import { pageAction } from "../../../../lib/public-pages.ts";
 
 export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
@@ -20,15 +21,17 @@ export async function POST(request: Request) {
   )
     return deny();
   let result: string;
-  let website = false;
-  let preview = false;
+  let section = "";
+  let preview = "";
   try {
     const editor = await owner();
     if (!editor) return deny();
     const form = await readOwnerForm(request);
     const kind = form?.get("kind");
-    website = kind === "draft" || kind === "publish" || kind === "withdraw";
-    preview = kind === "draft";
+    if (kind === "draft" || kind === "publish" || kind === "withdraw") section = "/website";
+    if (pageAction(kind)) section = "/pages";
+    if (kind === "draft") preview = "1";
+    if (kind === "pages-draft") preview = "home";
     result = form ? await editor.save(form) : "image";
   } catch {
     result = "unknown";
@@ -37,8 +40,8 @@ export async function POST(request: Request) {
   const path =
     result === "exit"
       ? "/admin"
-      : website && preview && result === "saved"
-        ? "/admin/settings/website?preview=1"
-        : "/admin/settings" + (website ? "/website" : "") + "?result=" + result + "#feedback";
+      : "/admin/settings" +
+        section +
+        (preview && result === "saved" ? "?preview=" + preview : "?result=" + result + "#feedback");
   return new Response(null, { status: 303, headers: { ...headers, Location: origin + path } });
 }

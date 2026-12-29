@@ -411,7 +411,12 @@ async function checkLayout(item, storefront, branded = false) {
 }
 
 async function checkHiddenStores(item, profile) {
-  for (const path of ["/admin/catalog", "/admin/costing", "/admin/inventory"]) {
+  for (const path of [
+    "/admin/catalog",
+    "/admin/costing",
+    "/admin/inventory",
+    "/admin/settings/pages",
+  ]) {
     assert.equal((await item.get(path, item.session)).status, 404, path);
   }
   const production = await item.get("/admin/production", item.session);
@@ -517,26 +522,164 @@ async function checkBranding(item, other, post) {
   console.log("Branding, bounded uploads, isolated WebP delivery and removal passed.");
 }
 
+async function ownerForm(item, path, kind) {
+  const response = await item.get(path, item.second);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control"), /no-store/);
+  const html = await response.text();
+  const section = html.split('name="kind" value="' + kind + '"')[1]?.split("</form>")[0];
+  assert.ok(section, kind);
+  const data = new URLSearchParams({ kind, confirm: "yes" });
+  for (const key of ["revision", "proof"]) {
+    const value = section.split('name="' + key + '" value="')[1]?.split('"')[0];
+    assert.ok(value, key);
+    data.set(key, value);
+  }
+  return data;
+}
+
+async function checkPages(item, other, post, profile) {
+  const editor = "/admin/settings/pages";
+  const preview = editor + "?preview=";
+  const form = (kind) =>
+    ownerForm(item, kind === "pages-publish" ? preview + "home" : editor, kind);
+  const read = async (path, session = "", host = item) => {
+    const response = await host.get(path, session);
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    return response.text();
+  };
+  const links = (html) => [...html.matchAll(/href="\/(menu|schedule)"/g)].map((m) => m[1]);
+  const otherLinks = links(await read("/", "", other));
+  const draft = async (destinations) => {
+    const data = await form("pages-draft");
+    data.set("destinations", destinations);
+    data.set("menuOrder", "category");
+    data.set("marketDates", "next");
+    return data;
+  };
+  const change = async (data, result = "result=saved") => {
+    const response = await post(data);
+    assert.equal(response.status, 303);
+    assert.ok(response.headers.get("location").includes(editor + "?" + result), result);
+  };
+  assert.ok((await read("/admin/settings", item.session)).includes('href="' + editor + '"'));
+  const first = await draft("schedule,menu");
+  assert.equal((await post(first, other.env.APP_ORIGIN)).status, 403);
+  assert.equal((await post(first, item.env.APP_ORIGIN, other.session)).status, 403);
+  await change(first, "preview=home");
+  await change(first, "result=conflict");
+  for (const session of ["", other.session])
+    assert.equal((await item.get(preview + "menu", session)).status, 404);
+  assert.equal((await item.get(preview + "home&role=owner", item.session)).status, 404);
+  assert.deepEqual(links(await read("/?preview=home")), ["menu", "schedule", "menu", "schedule"]);
+  const home = await read(preview + "home", item.second);
+  assert.ok(home.includes("Private page preview") && !home.includes("Draft for " + profile.name));
+  assert.ok(home.includes('href="' + preview + 'schedule"'));
+  for (const [page, name] of [
+    ["menu", profile.product],
+    ["schedule", profile.market],
+  ]) {
+    const html = await read(preview + page, item.second);
+    assert.ok(html.includes(name) && !html.includes("Synthetic recipe for testing"));
+  }
+  const publish = await form("pages-publish");
+  const forged = new URLSearchParams(publish);
+  forged.set("destinations", "home");
+  await change(forged, "result=invalid");
+  await change(publish);
+  await change(publish, "result=conflict");
+  assert.deepEqual(links(await read("/")), ["schedule", "menu", "schedule", "menu"]);
+  for (const path of ["/menu", "/schedule"])
+    assert.deepEqual(links(await read(path)), ["schedule", "menu"]);
+  if (profile === profiles[0]) await checkPageKeyboard(item);
+  await change(await draft("schedule"), "preview=home");
+  assert.equal((await item.get(preview + "menu", item.session)).status, 404);
+  assert.ok((await read("/menu")).includes(profile.product));
+  await change(await form("pages-publish"));
+  assert.deepEqual(links(await read("/")), ["schedule", "schedule"]);
+  assert.equal((await item.get("/menu?preview=menu")).status, 404);
+  assert.ok((await read("/schedule")).includes(profile.market));
+  await change(await form("pages-withdraw"));
+  assert.deepEqual(links(await read("/")), []);
+  for (const path of ["/menu", "/schedule"]) {
+    const response = await item.get(path);
+    assert.equal(response.status, 404);
+    const html = await response.text();
+    assert.ok(!html.includes(profile.product) && !html.includes(profile.market));
+  }
+  assert.ok((await read(preview + "schedule", item.second)).includes(profile.market));
+  assert.deepEqual(links(await read("/", "", other)), otherLinks);
+  console.log("Verified page drafts, publication order, hidden URLs, withdrawal and isolation.");
+}
+
+async function checkPageKeyboard(item) {
+  const chrome =
+    process.env.CULINA_CHROME || (process.env.GITHUB_ACTIONS === "true" ? "google-chrome" : "");
+  if (!chrome) return;
+  const url = item.env.APP_ORIGIN;
+  async function tab(call) {
+    for (const type of ["rawKeyDown", "keyUp"])
+      await call("Input.dispatchKeyEvent", {
+        type,
+        key: "Tab",
+        code: "Tab",
+        windowsVirtualKeyCode: 9,
+      });
+  }
+  const prepare = async (call) => {
+    const [name, value] = item.session.split("=");
+    assert.ok((await call("Network.setCookie", { name, value, url, httpOnly: true })).success);
+  };
+  await browserCheck(
+    url,
+    ["admin/settings/pages"],
+    async ({ evaluate, call }) => {
+      assert.ok(
+        await evaluate(`[...document.querySelectorAll(".owner-settings select, .owner-settings button")]
+      .every(n => n.getBoundingClientRect().height >= 44 && (n.labels?.length || n.textContent))`),
+      );
+      await evaluate('document.querySelector("select[name=destinations]").focus()');
+      for (const name of ["menuOrder", "marketDates"]) {
+        await tab(call);
+        assert.equal(await evaluate('document.querySelector("select:focus-visible")?.name'), name);
+      }
+      await tab(call);
+      assert.ok(
+        await evaluate('document.activeElement.matches(".owner-settings button:focus-visible")'),
+      );
+    },
+    { chrome, prepare },
+  );
+  await browserCheck(
+    url,
+    ["", "menu", "schedule"],
+    async ({ evaluate, call, target }) => {
+      const path = new URL(target).pathname;
+      assert.equal(
+        await evaluate('document.querySelector(".store-nav [aria-current=page]").pathname'),
+        path,
+      );
+      const order = ["/", "/schedule", "/menu", "/admin"];
+      if (path === "/") order.push("/schedule", "/menu");
+      for (const expected of order) {
+        await tab(call);
+        assert.equal(
+          await evaluate('document.querySelector("a:focus-visible")?.pathname'),
+          expected,
+        );
+      }
+    },
+    { chrome, storefront: true },
+  );
+}
+
 async function checkWebsite(item, other, post, profile) {
   const editor = "/admin/settings/website";
   const preview = editor + "?preview=1";
   const marker = "Draft for " + profile.name;
   const home = async (host = item, path = "/") => (await host.get(path)).text();
-  async function form(kind) {
-    const response = await item.get(kind === "publish" ? preview : editor, item.second);
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get("cache-control"), /no-store/);
-    const html = await response.text();
-    const section = html.split('name="kind" value="' + kind + '"')[1]?.split("</form>")[0];
-    assert.ok(section, kind);
-    const data = new URLSearchParams({ kind, confirm: "yes" });
-    for (const key of ["revision", "proof"]) {
-      const value = section.split('name="' + key + '" value="')[1]?.split('"')[0];
-      assert.ok(value, key);
-      data.set(key, value);
-    }
-    return data;
-  }
+  const form = (kind) => ownerForm(item, kind === "publish" ? preview : editor, kind);
   const draft = await form("draft");
   for (const [name, value] of Object.entries({
     headline: marker,
@@ -685,6 +828,7 @@ async function checkOwners(item, other, profile, op) {
     );
   await checkBranding(item, other, post);
   await checkWebsite(item, other, post, profile);
+  await checkPages(item, other, post, profile);
   const clients = [
     new Client({ connectionString: item.env.DATABASE_URL }),
     new Client({ connectionString: item.env.DATABASE_URL }),
@@ -904,6 +1048,10 @@ try {
         assert.equal((await item.get("/admin/settings", item.session)).status, 404);
         assert.equal(
           (await item.get("/admin/settings/website?preview=1", item.session)).status,
+          404,
+        );
+        assert.equal(
+          (await item.get("/admin/settings/pages?preview=schedule", item.session)).status,
           404,
         );
         assert.equal((await postOwner(new URLSearchParams())).status, 403);

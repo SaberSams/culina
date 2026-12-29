@@ -1,4 +1,5 @@
 import { draftFields, draftLimit, websiteChange } from "./website.ts";
+import { changePages, pageAction, pageFields } from "./public-pages.ts";
 import { prepareImage, type ImageEdit } from "./brand-images.ts";
 import { createHmac } from "node:crypto";
 import { resolvePrincipal, type Identity, type Lookup } from "@sabersams/culina-auth";
@@ -17,7 +18,7 @@ type Context = {
   lookup: Lookup;
   verifySession: () => Promise<Identity | null>;
   invalidate: () => void | Promise<void>;
-  refreshWebsite?: (published: boolean) => void | Promise<void>;
+  refreshWebsite?: (published: boolean, section: "website" | "pages") => void | Promise<void>;
   origin: string;
   key: Buffer;
 };
@@ -62,6 +63,7 @@ export async function ownerContext(context: Context) {
       const kind = field("kind");
       const revision = Number(field("revision"));
       const website = kind === "draft" || kind === "publish" || kind === "withdraw";
+      const pages = pageAction(kind);
       const access = kind === "add" || kind === "access";
       const target = field("target");
       const upload = kind === "logo" || kind === "hero";
@@ -71,6 +73,7 @@ export async function ownerContext(context: Context) {
         "revision",
         "proof",
         "confirm",
+        ...(kind === "pages-draft" ? pageFields : []),
         ...(kind === "draft"
           ? draftFields
           : upload
@@ -156,7 +159,9 @@ export async function ownerContext(context: Context) {
       let input;
       let image: ImageEdit | undefined;
       try {
-        if (website) {
+        if (pages) {
+          input = changePages(settings, kind, form);
+        } else if (website) {
           input = parseBusinessSettings({
             ...settings,
             website: websiteChange(settings, kind, form),
@@ -226,8 +231,12 @@ export async function ownerContext(context: Context) {
             db,
             verifySession: async () => verified,
             invalidate:
-              website && context.refreshWebsite
-                ? () => context.refreshWebsite!(kind !== "draft")
+              (website || pages) && context.refreshWebsite
+                ? () =>
+                    context.refreshWebsite!(
+                      kind !== "draft" && kind !== "pages-draft",
+                      pages ? "pages" : "website",
+                    )
                 : invalidate,
           },
           revision,

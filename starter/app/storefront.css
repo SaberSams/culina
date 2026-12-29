@@ -16,7 +16,7 @@
   text-underline-offset: 0.22em;
 }
 .storefront a:focus-visible {
-  outline: 3px solid currentColor;
+  outline: 3px solid #1556be;
   outline-offset: 3px;
 }
 .store-nav {
@@ -27,6 +27,10 @@
   flex-wrap: wrap;
   border-bottom: 1px solid #d8ded1;
   padding-bottom: 1.2rem;
+}
+.store-nav nav [aria-current="page"] {
+  font-weight: 700;
+  text-decoration-thickness: 0.16em;
 }
 .store-nav nav {
   display: flex;
