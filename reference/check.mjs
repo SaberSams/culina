@@ -11,16 +11,27 @@ import {
 
 async function checkEditFocus({ call, evaluate, target, width }) {
   const view = new URL(target).searchParams.get("view");
-  const editor = {
-    ingredients: ["Back to ingredients", "Active ingredients"],
-    barcodes: ["Clear editor", "Update container"],
-    suppliers: ["Cancel editing", "Edit supplier"],
+  const cancel = {
+    ingredients: "Back to ingredients",
+    barcodes: "Clear editor",
+    suppliers: "Cancel editing",
   }[view];
-  if (!editor) return;
-  const [cancel, heading] = editor;
+  if (!cancel) return;
   const trigger = '.culina-table button[aria-label^="Edit "]';
+  const onTrigger = `document.activeElement === document.querySelector(${JSON.stringify(trigger)})`;
+  async function tabTo(condition, label) {
+    for (let i = 0; i < 16; i++) {
+      await keyPress(call, "Tab");
+      if (await evaluate(condition)) return;
+    }
+    assert.fail(view + " at " + width + " cannot tab to " + label);
+  }
+  await evaluate('document.querySelector(".culina-table").focus()');
+  assert.ok(
+    await evaluate('document.activeElement.matches(".culina-table")'),
+    view + " table focus",
+  );
   if (width === 320) {
-    await evaluate('document.querySelector(".culina-table").focus()');
     await keyPress(call, "ArrowRight");
     await until(
       () => evaluate("document.activeElement.scrollLeft > 0"),
@@ -28,17 +39,28 @@ async function checkEditFocus({ call, evaluate, target, width }) {
       15,
     );
   }
-  await evaluate(`document.querySelector(${JSON.stringify(trigger)}).focus()`);
+  await tabTo(onTrigger, "Edit");
   await keyPress(call, "Enter");
+  const cancelText = JSON.stringify(cancel);
+  await until(
+    () =>
+      evaluate(`[...document.querySelectorAll("button")].some(b=>b.textContent===${cancelText})`),
+    "activate " + view + " Edit button at " + width,
+    15,
+  );
   await until(
     () => evaluate('document.activeElement.matches("h2:focus-visible")'),
-    "enter " + view + " editor",
+    "focus " + view + " editor heading at " + width,
     15,
   );
   if (view !== "ingredients")
-    assert.equal(await evaluate("document.activeElement.textContent"), heading);
-  await evaluate(
-    `[...document.querySelectorAll("button")].find(b=>b.textContent===${JSON.stringify(cancel)}).focus()`,
+    assert.equal(
+      await evaluate("document.activeElement.textContent"),
+      view === "barcodes" ? "Update container" : "Edit supplier",
+    );
+  await tabTo(
+    `document.activeElement.matches("button:focus-visible") && document.activeElement.textContent===${cancelText}`,
+    cancel,
   );
   await keyPress(call, "Enter");
   await until(
@@ -46,7 +68,7 @@ async function checkEditFocus({ call, evaluate, target, width }) {
       evaluate(
         view === "ingredients"
           ? 'document.activeElement.matches("h2") && document.activeElement.textContent.includes("Active ingredients")'
-          : `document.activeElement === document.querySelector(${JSON.stringify(trigger)})`,
+          : onTrigger,
       ),
     "return from " + view + " editor",
     15,

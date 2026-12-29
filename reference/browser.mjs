@@ -20,12 +20,14 @@ export const reviewWidths = [1280, 820, 390, 640, 320];
 export async function keyPress(call, key, shift = false) {
   const code = { Tab: 9, Enter: 13, ArrowRight: 39 }[key];
   assert.ok(code, "Unrecognized test key");
-  for (const type of ["rawKeyDown", "keyUp"])
+  // Native buttons need Enter's keypress as well as keydown and keyup.
+  for (const type of [key === "Enter" ? "keyDown" : "rawKeyDown", "keyUp"])
     await call("Input.dispatchKeyEvent", {
       type,
       key,
       code: key,
       windowsVirtualKeyCode: code,
+      ...(type === "keyDown" ? { text: "\r", unmodifiedText: "\r" } : {}),
       modifiers: shift ? 8 : 0,
     });
 }
