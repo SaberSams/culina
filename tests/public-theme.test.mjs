@@ -135,3 +135,14 @@ test("only reviewed listing fields appear in both layouts and empty states", () 
     );
   }
 });
+
+test("logo and homepage image render with escaped alternatives and fixed local paths", () => {
+  const logo = { id: "ae81a45a-46ea-4187-9ee7-c3aa1638c194", alt: "Loaves & rolls" };
+  const hero = { id: "4a5faac6-630b-4a70-8035-0c8ad354edd9", alt: "<Fresh> bread" };
+  const html = render({ ...truck, logo, view: { ...truck.view, hero } });
+  assert.ok(html.includes('src="/brand/' + logo.id + '"'));
+  assert.ok(html.includes('src="/brand/' + hero.id + '"'));
+  assert.match(html, /alt="Loaves &amp; rolls"/);
+  assert.match(html, /alt="&lt;Fresh&gt; bread"/);
+  assert.throws(() => render({ ...truck, logo: { ...logo, id: "//example.test" } }), /identifier/);
+});

@@ -1,3 +1,4 @@
+import { prepareImage, type ImageEdit } from "./brand-images.ts";
 import { createHmac } from "node:crypto";
 import { resolvePrincipal, type Identity, type Lookup } from "@sabersams/culina-auth";
 import type { Database } from "@sabersams/culina-db";
@@ -60,37 +61,44 @@ export async function ownerContext(context: Context) {
       const revision = Number(field("revision"));
       const access = kind === "add" || kind === "access";
       const target = field("target");
+      const upload = kind === "logo" || kind === "hero";
+      const remove = kind === "remove-logo" || kind === "remove-hero";
       const allowed = [
         "kind",
         "revision",
         "proof",
         "confirm",
-        ...(access
-          ? ["target", "targetRole", "status"]
-          : kind === "profile"
-            ? [
-                "name",
-                "description",
-                "timeZone",
-                "locale",
-                "accent",
-                "sidebar",
-                "email",
-                "phone",
-                "address",
-                "businessType",
-                "preferredUnits",
-              ]
-            : kind === "modules"
-              ? modules
-              : []),
+        ...(upload
+          ? ["image", "alt"]
+          : access
+            ? ["target", "targetRole", "status"]
+            : kind === "profile"
+              ? [
+                  "name",
+                  "description",
+                  "timeZone",
+                  "locale",
+                  "accent",
+                  "sidebar",
+                  "email",
+                  "phone",
+                  "address",
+                  "businessType",
+                  "preferredUnits",
+                  "paper",
+                  "heading",
+                ]
+              : kind === "modules"
+                ? modules
+                : []),
       ];
       for (const [name, value] of form)
         if (
           !allowed.includes(name) ||
           form.getAll(name).length !== 1 ||
-          typeof value !== "string" ||
-          value.length > 300
+          (name === "image"
+            ? typeof value === "string"
+            : typeof value !== "string" || value.length > 300)
         )
           return "invalid";
       if (
@@ -141,8 +149,24 @@ export async function ownerContext(context: Context) {
       if (current.revision !== revision) return "conflict";
       const settings = current.settings;
       let input;
+      let image: ImageEdit | undefined;
       try {
-        if (kind === "modules") {
+        if (upload || remove) {
+          const slot = kind === "logo" || kind === "remove-logo" ? "logo" : "hero";
+          const branding = { paper: "cream", heading: "system", ...settings.branding };
+          if (remove) {
+            if (!branding[slot]) return "conflict";
+            delete branding[slot];
+            image = { slot, upload: null };
+          } else {
+            const file = form.get("image");
+            if (!file || typeof file === "string") return "image";
+            image = await prepareImage(slot, file, field("alt"));
+            if (!image.upload) return "image";
+            branding[slot] = { id: image.upload.id, alt: image.upload.alt };
+          }
+          input = parseBusinessSettings({ ...settings, branding });
+        } else if (kind === "modules") {
           if (
             field("overview") !== "on" ||
             modules.some((id) => form.has(id) && field(id) !== "on")
@@ -153,9 +177,25 @@ export async function ownerContext(context: Context) {
             enabledModules: modules.filter((id) => form.has(id)),
           });
         } else if (kind === "profile") {
-          if (allowed.some((name) => !form.has(name))) return "invalid";
+          // A profile already open during the upgrade may omit both new fields.
+          const styled = form.has("heading") || form.has("paper");
+          if (
+            allowed.some(
+              (name) => !form.has(name) && (styled || !["paper", "heading"].includes(name)),
+            )
+          )
+            return "invalid";
           input = parseBusinessSettings({
             ...settings,
+            ...(styled
+              ? {
+                  branding: {
+                    ...settings.branding,
+                    heading: field("heading"),
+                    paper: field("paper"),
+                  },
+                }
+              : {}),
             name: field("name"),
             website: { description: field("description") },
             businessType: field("businessType"),
@@ -169,13 +209,14 @@ export async function ownerContext(context: Context) {
           });
         } else return "invalid";
       } catch {
-        return kind === "modules" ? "modules" : "invalid";
+        return upload ? "image" : kind === "modules" ? "modules" : "invalid";
       }
       try {
         const result = await editConfiguration(
           { db, verifySession: async () => verified, invalidate },
           revision,
           input,
+          image,
         );
         return result.refreshed ? "saved" : "refresh";
       } catch (error) {

@@ -1,3 +1,4 @@
+import type { ImageEdit } from "./brand-images.ts";
 import { moduleStores } from "@sabersams/culina-admin/registry";
 import { identity, type Identity } from "@sabersams/culina-auth";
 import type { Database, Session } from "@sabersams/culina-db";
@@ -16,6 +17,11 @@ export const configurationHistory = [
     "ec3701ebff1c6689ac11a6a0b62386015f88bff27d19ceaf6c0cb57280cd4e62",
   ],
   ["002", "002_access.sql", "580b6ca7e9b02166d3c277f77c14a3454cc6660bdbb86ada041cbb4736da1c31"],
+  [
+    "003",
+    "003_public_brand_assets.sql",
+    "5dca0796eadd8f8c2b46a0606b8c991c8dd7c814c905c0cb8a9ed8f9be7d2fcd",
+  ],
 ] as const;
 
 export function storagePlan(settings: BusinessSettings): Installation {
@@ -42,6 +48,10 @@ export async function readConfiguration(session: Pick<Session, "query">) {
      JOIN culina_config.configuration_audit a USING (revision)
      JOIN public.culina_stock_location s ON s.location_id = a.snapshot->>'primaryLocationId'
      WHERE b.singleton AND b.revision = (SELECT max(revision) FROM culina_config.configuration_audit)
+       AND (SELECT id::text FROM culina_config.brand_assets WHERE slot='logo')
+           IS NOT DISTINCT FROM (a.snapshot->'branding'->'logo'->>'id')
+       AND (SELECT id::text FROM culina_config.brand_assets WHERE slot='hero')
+           IS NOT DISTINCT FROM (a.snapshot->'branding'->'hero'->>'id')
        AND (SELECT jsonb_agg(jsonb_build_array(version,name,checksum) ORDER BY version)
               FROM culina_config.schema_migrations) = $1::jsonb`,
     [JSON.stringify(configurationHistory), modules.length],
@@ -85,6 +95,7 @@ export async function editConfiguration(
   { db, verifySession, invalidate }: Editor,
   expectedRevision: number,
   input: unknown,
+  image?: ImageEdit,
 ) {
   const verified = await verifySession();
   const actor = identity(verified?.provider, verified?.subject);
@@ -106,6 +117,12 @@ export async function editConfiguration(
     const current = await readConfiguration(tx);
     if (current.revision !== expectedRevision) throw new ConfigurationConflict();
     const settings = parseBusinessSettings(input);
+    for (const slot of ["logo", "hero"] as const) {
+      const expected = image?.slot === slot ? image.upload : current.settings.branding?.[slot];
+      const saved = settings.branding?.[slot];
+      if (expected?.id !== saved?.id || expected?.alt !== saved?.alt)
+        throw Error("Image change requires a verified upload");
+    }
     if (settings.primaryLocationId !== current.settings.primaryLocationId)
       throw Error("Cannot change the installed primary location");
     const proposed = storagePlan(settings);
@@ -128,6 +145,10 @@ export async function editConfiguration(
         WHERE revision=$3`,
       [next, settings.enabledModules, expectedRevision],
     );
+    if (image) {
+      const { replaceImage } = await import("./brand-images.ts");
+      await replaceImage(tx, image);
+    }
     const audit = await tx.query(
       `INSERT INTO culina_config.configuration_audit(revision,actor,snapshot)
        VALUES ($1,$2,$3::jsonb) RETURNING snapshot = $3::jsonb AS matches`,

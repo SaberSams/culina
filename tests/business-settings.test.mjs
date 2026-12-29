@@ -264,3 +264,23 @@ test("saved settings win, with only a validated loopback development accent appl
   ])
     resolve({}, { stored }, false);
 });
+
+test("public branding accepts only fixed choices and local image references", () => {
+  const branding = {
+    heading: "serif",
+    paper: "white",
+    logo: { id: "ae81a45a-46ea-4187-9ee7-c3aa1638c194", alt: "Red poppy above a wheat stalk" },
+  };
+  assert.deepEqual(parseBusinessSettings({ ...required, branding }).branding, branding);
+  for (const patch of [
+    { heading: "url(x)" },
+    { paper: "red" },
+    { css: "body{}" },
+    { logo: { ...branding.logo, id: "/admin/recipes/photo" } },
+    { hero: { ...branding.logo, alt: "   " } },
+  ]) {
+    assert.throws(() =>
+      parseBusinessSettings({ ...required, branding: { ...branding, ...patch } }),
+    );
+  }
+});

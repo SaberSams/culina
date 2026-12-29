@@ -49,6 +49,16 @@ export function publicConfig(stored: BusinessSettings) {
     category,
     locationId,
     accent: business.theme.accent,
+    storefrontTheme: {
+      tokens: {
+        accent: business.theme.accent,
+        ...(business.branding
+          ? { paper: business.branding.paper, heading: business.branding.heading }
+          : {}),
+      },
+    },
+    publicLogo: business.branding?.logo,
+    publicHero: business.branding?.hero,
     settings,
     plan,
     navigation: business.navigation,

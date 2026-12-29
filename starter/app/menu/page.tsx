@@ -11,7 +11,8 @@ export default async function Menu() {
     <Storefront
       pages={pages}
       name={config.name}
-      theme={{ tokens: { accent: config.accent } }}
+      theme={config.storefrontTheme}
+      logo={config.publicLogo}
       view={{ kind: "menu", products }}
     />
   );

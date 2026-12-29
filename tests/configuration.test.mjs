@@ -683,7 +683,7 @@ test("configuration 001 upgrades once without importing again and failed upgrade
   await installPlatform(db, runtime, init);
   const before = await audit(db);
   await db.exec(
-    "DROP FUNCTION culina_config.change_access; DROP TABLE culina_config.access_audit; DELETE FROM culina_config.schema_migrations WHERE version='002'",
+    "DROP TABLE culina_config.brand_assets; DROP FUNCTION culina_config.change_access; DROP TABLE culina_config.access_audit; DELETE FROM culina_config.schema_migrations WHERE version IN ('002','003')",
   );
   await assert.rejects(readConfiguration(db));
   await assert.rejects(
@@ -701,4 +701,105 @@ test("configuration 001 upgrades once without importing again and failed upgrade
   await installPlatform(db, runtime, upgrade);
   await installPlatform(db, runtime, upgrade);
   assert.deepEqual(await audit(db), before);
+});
+
+test("002 upgrade and public image edits preserve prior bytes on failed replace and isolate installations", async (t) => {
+  preferences(t);
+  const { default: sharp } = await import("sharp");
+  const { ownerContext } = await import("../starter/lib/owner.ts");
+  const { publicImage } = await import("../starter/lib/brand-images.ts");
+  const a = await database(t),
+    b = await database(t);
+  for (const db of [a, b]) await installPlatform(db, runtime, init);
+  const original = await audit(a);
+  await a.exec(
+    "DROP TABLE culina_config.brand_assets; DELETE FROM culina_config.schema_migrations WHERE version='003'",
+  );
+  await assert.rejects(readConfiguration(a));
+  await assert.rejects(
+    a.transaction(async (tx) => {
+      await migrateConfiguration(tx, upgrade);
+      throw Error("interrupt");
+    }),
+    /interrupt/,
+  );
+  assert.equal(
+    (await rows(a, "SELECT to_regclass('culina_config.brand_assets') AS name"))[0].name,
+    null,
+  );
+  await installPlatform(a, runtime, upgrade);
+  assert.deepEqual(await audit(a), original);
+  await a.exec("SET ROLE config_runtime");
+  let refreshed = 0;
+  const context = {
+    db: a,
+    origin: "https://a.test",
+    key: Buffer.alloc(32),
+    verifySession: async () => owner,
+    lookup: async () => ({ role: "owner", active: true, actorId: "101" }),
+    invalidate: async () => {
+      refreshed++;
+    },
+  };
+  const editor = await ownerContext(context);
+  const bytes = await sharp({ create: { width: 10, height: 10, channels: 3, background: "red" } })
+    .png()
+    .toBuffer();
+  function form(kind, revision, alt = "Red square above the bakery name") {
+    const body = new FormData();
+    for (const [name, value] of Object.entries({
+      kind,
+      revision: String(revision),
+      proof: editor.sign(kind, revision),
+      confirm: "yes",
+    }))
+      body.set(name, value);
+    if (kind === "logo") {
+      body.set("image", new File([bytes], "logo.png", { type: "image/png" }));
+      body.set("alt", alt);
+    }
+    return body;
+  }
+  for (const alt of ["", " ", "logo", "a.png", "x".repeat(161)])
+    assert.equal(await editor.save(form("logo", 1, alt)), "image");
+  const forged = form("logo", 1);
+  forged.set("path", "/admin/recipes/photo");
+  assert.equal(await editor.save(forged), "invalid");
+  assert.equal(await editor.save(form("logo", 1)), "saved");
+  const current = await readConfiguration(a);
+  const id = current.settings.branding.logo.id;
+  const image = await publicImage(a, id);
+  assert.ok(image?.length);
+  assert.equal(await publicImage(b, id), null);
+  assert.equal(await editor.save(form("logo", 1)), "conflict");
+  await assert.rejects(
+    editConfiguration({ ...context }, 2, {
+      ...current.settings,
+      branding: { ...current.settings.branding, logo: { id: randomUUID(), alt: "Another image" } },
+    }),
+    /verified upload/,
+  );
+  await a.exec(
+    "RESET ROLE; ALTER TABLE culina_config.configuration_audit ADD CONSTRAINT reject_brand CHECK (revision<3); SET ROLE config_runtime",
+  );
+  await assert.rejects(editor.save(form("logo", 2)));
+  assert.deepEqual(await publicImage(a, id), image);
+  assert.equal(refreshed, 1);
+  await a.exec(
+    "RESET ROLE; ALTER TABLE culina_config.configuration_audit DROP CONSTRAINT reject_brand; SET ROLE config_runtime",
+  );
+  assert.equal(await editor.save(form("logo", 2)), "saved");
+  const replacement = (await readConfiguration(a)).settings.branding.logo.id;
+  assert.notEqual(replacement, id);
+  assert.equal(await publicImage(a, id), null);
+  assert.ok(await publicImage(a, replacement));
+  assert.equal(await editor.save(form("remove-logo", 3)), "saved");
+  assert.equal(await publicImage(a, replacement), null);
+  assert.equal(refreshed, 3);
+  await a.exec("RESET ROLE");
+  const history = await audit(a);
+  assert.equal(history.length, 4);
+  assert.equal(history[1].snapshot.branding.logo.id, id);
+  assert.equal(history[3].snapshot.branding.logo, undefined);
+  assert.equal((await rows(a, "SELECT * FROM culina_config.brand_assets")).length, 0);
 });

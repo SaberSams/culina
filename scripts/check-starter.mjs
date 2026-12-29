@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
@@ -259,9 +260,14 @@ async function setup(profile, index) {
   const second = cookie(await login("owner-code"), "culina-session");
   return { ...entry, env, session, second, login, get, opConnection: env.MIGRATION_DATABASE_URL };
 }
-// Both contenders hid catalog and costing. Verify the running host, then restore
-// the original screen selection as the synthetic owner using only the runtime login.
-async function checkLayout(item, storefront) {
+function luminance(rgb) {
+  const [r, g, b] = rgb
+    .match(/\d+/g)
+    .map((n) => +n / 255)
+    .map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4));
+  return r * 0.2126 + g * 0.7152 + b * 0.0722;
+}
+async function checkLayout(item, storefront, branded = false) {
   const chrome =
     process.env.CULINA_CHROME || (process.env.GITHUB_ACTIONS === "true" ? "google-chrome" : "");
   if (!chrome) return;
@@ -347,6 +353,30 @@ async function checkLayout(item, storefront) {
       const hrefs = links.map((link) => link.path);
       if (storefront) {
         assert.deepEqual(hrefs, ["/", "/menu", "/schedule", "/admin"]);
+        const colors = await evaluate(`[".storefront",".store-button"].flatMap(selector=>{
+          const node=document.querySelector(selector);
+          if(!node)return [];
+          const style=getComputedStyle(node);
+          return [[style.color,style.backgroundColor]];
+        })`);
+        for (const pair of colors) {
+          const values = pair.map(luminance);
+          assert.ok(
+            (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05) >= 4.5,
+            "Public text contrast",
+          );
+        }
+        if (branded) {
+          const images = await evaluate(
+            'Array.from(document.querySelectorAll(".storefront img"),n=>n.naturalWidth>0 && !!n.alt)',
+          );
+          assert.deepEqual(images, new URL(target).pathname === "/" ? [true, true] : [true]);
+          assert.ok(
+            await evaluate(
+              'getComputedStyle(document.querySelector(".storefront h1")).fontFamily.includes("Georgia")',
+            ),
+          );
+        }
       } else {
         assert.ok(hrefs.includes("/admin/production") && hrefs.includes("/admin/overview"));
         assert.ok(
@@ -426,6 +456,66 @@ async function checkHiddenStores(item, profile) {
   }
 }
 
+async function checkBranding(item, other, post) {
+  const png = await sharp({
+    create: { width: 120, height: 60, channels: 3, background: "#225566" },
+  })
+    .png()
+    .toBuffer();
+  async function form(kind) {
+    const html = await (await item.get("/admin/settings", item.second)).text();
+    const section = html.split('name="kind" value="' + kind + '"')[1]?.split("</form>")[0];
+    assert.ok(section, kind);
+    const body = kind.startsWith("remove-") ? new URLSearchParams() : new FormData();
+    body.set("kind", kind);
+    for (const key of ["revision", "proof"]) {
+      const value = section.split('name="' + key + '" value="')[1]?.split('"')[0];
+      assert.ok(value, key);
+      body.set(key, value);
+    }
+    body.set("confirm", "yes");
+    if (body instanceof FormData) {
+      body.set("image", new Blob([png], { type: "image/png" }), "never-public.png");
+      body.set("alt", "Blue bowl on a white counter");
+    }
+    return body;
+  }
+  const logo = await form("logo");
+  assert.equal((await post(logo, other.env.APP_ORIGIN)).status, 403);
+  assert.equal((await post(logo, item.env.APP_ORIGIN, other.session)).status, 403);
+  assert.match((await post(logo)).headers.get("location"), /result=saved/);
+  assert.match((await post(logo)).headers.get("location"), /result=conflict/);
+  const home = async () => (await item.get("/")).text();
+  const html = await home();
+  assert.ok(html.includes('data-heading="serif"') && html.includes('data-paper="white"'));
+  assert.ok(
+    html.includes('alt="Blue bowl on a white counter"') && !html.includes("never-public.png"),
+  );
+  const path = html.match(/src="(\/brand\/[a-f0-9-]{36})"/)?.[1];
+  assert.ok(path);
+  const response = await item.get(path);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "image/webp");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.match(response.headers.get("cache-control"), /no-store/);
+  assert.equal((await sharp(Buffer.from(await response.arrayBuffer())).metadata()).format, "webp");
+  assert.equal((await other.get(path)).status, 404);
+  assert.equal((await item.get(path + "?role=owner")).status, 404);
+  const bad = await form("logo");
+  bad.set("image", new Blob(["not a PNG"], { type: "image/png" }), "invalid.png");
+  assert.match((await post(bad)).headers.get("location"), /result=image/);
+  assert.equal((await item.get(path)).status, 200);
+  assert.match((await post(await form("hero"))).headers.get("location"), /result=saved/);
+  assert.equal((await home()).match(/src="\/brand\//g)?.length, 2);
+  await checkLayout(item, true, true);
+  assert.match((await post(await form("remove-logo"))).headers.get("location"), /result=saved/);
+  assert.equal((await item.get(path)).status, 404);
+  assert.equal((await home()).match(/src="\/brand\//g)?.length, 1);
+  assert.match((await post(await form("remove-hero"))).headers.get("location"), /result=saved/);
+  assert.ok(!(await home()).includes("/brand/"));
+  console.log("Branding, bounded uploads, isolated WebP delivery and removal passed.");
+}
+
 async function checkOwners(item, other, profile, op) {
   const path = "/admin/settings";
   const url = item.env.APP_ORIGIN;
@@ -468,6 +558,8 @@ async function checkOwners(item, other, profile, op) {
     address: "",
     businessType: "other",
     preferredUnits: "metric",
+    paper: "white",
+    heading: "serif",
   });
   assert.equal((await post(body, other.env.APP_ORIGIN)).status, 403);
   body.set("role", "owner");
@@ -484,6 +576,7 @@ async function checkOwners(item, other, profile, op) {
       (await (await item.get(route, session)).text()).includes("New " + profile.name),
       route,
     );
+  await checkBranding(item, other, post);
   const clients = [
     new Client({ connectionString: item.env.DATABASE_URL }),
     new Client({ connectionString: item.env.DATABASE_URL }),
@@ -524,6 +617,7 @@ async function checkOwners(item, other, profile, op) {
     const id = remaining[0].github_id;
     const removed = id === profile.owner ? invited : item.second;
     assert.equal((await item.get(path, removed)).status, 404);
+    assert.equal((await post(new FormData(), url, removed)).status, 403);
     assert.equal((await post(add, url, removed)).status, 403);
     assert.equal(await change(0, [id, id, "employee", false, 2, false]), "last");
     assert.equal(await change(0, [id, profile.owner, "owner", true, 2, false]), "saved");

@@ -1,4 +1,5 @@
 import { canonicalOrigin } from "../../../../lib/environment.ts";
+import { readOwnerForm } from "../../../../lib/upload.ts";
 import { owner } from "../../../../lib/host.ts";
 
 export const dynamic = "force-dynamic";
@@ -13,14 +14,17 @@ export async function POST(request: Request) {
   if (
     request.headers.get("origin") !== origin ||
     new URL(request.url).search ||
-    request.headers.get("content-type")?.split(";")[0] !== "application/x-www-form-urlencoded"
+    !["application/x-www-form-urlencoded", "multipart/form-data"].includes(
+      request.headers.get("content-type")?.split(";")[0] ?? "",
+    )
   )
     return deny();
   let result: string;
   try {
     const editor = await owner();
     if (!editor) return deny();
-    result = await editor.save(await request.formData());
+    const form = await readOwnerForm(request);
+    result = form ? await editor.save(form) : "image";
   } catch {
     result = "unknown";
   }

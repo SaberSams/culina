@@ -1,3 +1,4 @@
+import { assetPath } from "../../../lib/public-theme.ts";
 import { notFound } from "next/navigation";
 import { DashboardPanel, DashboardShell } from "@sabersams/culina-dashboard";
 import { moduleRegistry, moduleIds } from "@sabersams/culina-admin/registry";
@@ -7,6 +8,8 @@ import "./settings.css";
 
 export const dynamic = "force-dynamic";
 const messages = {
+  image:
+    "Use a single PNG or JPEG up to 2 MiB, 4096 pixels per side and 8 million pixels total. Provide a short description instead of a filename.",
   saved: "Changes saved. Current values are shown below.",
   refresh: "Saved. Reload to check the latest values before editing again.",
   conflict:
@@ -118,6 +121,7 @@ export default async function Settings({
         </p>
         <nav aria-label="Settings sections">
           <a href="#profile">Business</a>
+          <a href="#branding">Branding</a>
           <a href="#modules">Modules</a>
           <a href="#accounts">Access</a>
         </nav>
@@ -168,12 +172,26 @@ export default async function Settings({
                   </select>
                 </label>
                 <label>
-                  Accent
+                  Public and dashboard accent
                   <input type="color" name="accent" defaultValue={s.theme.accent} />
                 </label>
                 <label>
-                  Sidebar
+                  Dashboard sidebar
                   <input type="color" name="sidebar" defaultValue={s.theme.sidebar} />
+                </label>
+                <label>
+                  Website background
+                  <select name="paper" defaultValue={s.branding?.paper ?? "cream"}>
+                    <option value="cream">Cream</option>
+                    <option value="white">White</option>
+                  </select>
+                </label>
+                <label>
+                  Website heading font
+                  <select name="heading" defaultValue={s.branding?.heading ?? "system"}>
+                    <option value="system">System sans serif</option>
+                    <option value="serif">Georgia or serif</option>
+                  </select>
                 </label>
                 <label>
                   Email
@@ -190,6 +208,57 @@ export default async function Settings({
               </div>
               {submit("Save profile")}
             </form>
+          </DashboardPanel>
+        </div>
+        <div id="branding">
+          <DashboardPanel title="Public images">
+            <p>
+              Confirmed uploads go live immediately. Use a PNG or JPEG up to 2 MiB, 4096 pixels per
+              side and 8 million pixels total. Save each image separately.
+            </p>
+            <div className="fields">
+              {(["logo", "hero"] as const).map((slot) => {
+                const current = s.branding?.[slot];
+                const label = slot === "logo" ? "Website logo" : "Homepage image";
+                return (
+                  <section key={slot} className="brand-editor" aria-labelledby={"brand-" + slot}>
+                    <h3 id={"brand-" + slot}>{label}</h3>
+                    {current ? (
+                      <img src={assetPath(current.id)} alt={current.alt} />
+                    ) : (
+                      <p>No image published.</p>
+                    )}
+                    <form method="post" encType="multipart/form-data" action={path + "/save"}>
+                      {hidden(slot, revision)}
+                      <label>
+                        {label} file
+                        <input type="file" name="image" required accept="image/jpeg,image/png" />
+                      </label>
+                      <label>
+                        Alternative text for {label.toLowerCase()}
+                        <input
+                          name="alt"
+                          required
+                          maxLength={160}
+                          placeholder={
+                            slot === "logo"
+                              ? "Wheat stalk in a blue circle"
+                              : "Fresh rolls on a cooling rack"
+                          }
+                        />
+                      </label>
+                      {submit(current ? "Replace image" : "Publish image")}
+                    </form>
+                    {current && (
+                      <form method="post" action={path + "/save"}>
+                        {hidden("remove-" + slot, revision)}
+                        {submit("Remove image")}
+                      </form>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
           </DashboardPanel>
         </div>
         <div id="modules">

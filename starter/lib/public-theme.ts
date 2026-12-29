@@ -62,3 +62,16 @@ export function resolvePublicTheme(input: unknown = defaultTheme): PublicTheme {
     slots: Object.freeze({ hero, listings }),
   });
 }
+
+export type BrandImage = Readonly<{ id: string; alt: string }>;
+export type Branding = Readonly<
+  Pick<PublicTheme["tokens"], "paper" | "heading"> & { logo?: BrandImage; hero?: BrandImage }
+>;
+export function assetPath(id: string) {
+  if (
+    typeof id !== "string" ||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id)
+  )
+    throw Error("Invalid image identifier");
+  return "/brand/" + id;
+}
