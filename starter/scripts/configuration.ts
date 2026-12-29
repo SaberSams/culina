@@ -106,6 +106,6 @@ export async function installStorage(tx: Session, runtimeRole: string, settings:
       GRANT SELECT ON culina_config.schema_migrations,culina_config.business_settings,culina_config.module_activation TO ${role};
       GRANT UPDATE(revision) ON culina_config.business_settings TO ${role};
       GRANT UPDATE(enabled,revision) ON culina_config.module_activation TO ${role};
-      GRANT SELECT(revision,snapshot),INSERT(revision,actor,snapshot) ON culina_config.configuration_audit TO ${role}`);
+      GRANT SELECT(revision,snapshot,onboarding_step),INSERT(revision,actor,snapshot,onboarding_step) ON culina_config.configuration_audit TO ${role}`);
   await checkInstallation(tx, storagePlan(settings));
 }

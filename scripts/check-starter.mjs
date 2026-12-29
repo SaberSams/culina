@@ -21,6 +21,7 @@ import {
   until,
 } from "../reference/browser.mjs";
 import { exportStarter } from "./create-starter.mjs";
+import { checkOnboarding, checkSetupDenied } from "./check-onboarding.mjs";
 
 const port = Number(process.env.CULINA_CI_PORT);
 assert.ok(
@@ -1396,6 +1397,7 @@ try {
         "Hidden dependencies, isolated reactivation and all three audit revisions verified.",
       );
       const postOwner = await checkOwners(item, installations[1 - i], profile, op);
+      if (i === 0) await checkOnboarding(item, installations[1]);
       const image = Buffer.from([255, 216, 255, i, 255, 217]);
       await op.query("UPDATE recipe_cards SET photo=$1 WHERE id='sample-recipe'", [image]);
       const photo = "/admin/recipes/photo?id=sample-recipe";
@@ -1436,6 +1438,7 @@ try {
           404,
         );
         assert.equal((await postOwner(new URLSearchParams())).status, 403);
+        await checkSetupDenied(item, item.session);
         for (const module of [
           "overview",
           "inventory",
@@ -1473,6 +1476,7 @@ try {
       ]);
       assert.equal((await item.get("/admin/overview", item.session)).status, 404);
       await readPhoto(item.session, 404);
+      await checkSetupDenied(item, item.session);
       assert.equal((await item.get("/admin/settings", item.second)).status, 404);
       assert.equal((await item.get("/admin/settings/website?preview=1", item.second)).status, 404);
       assert.equal(

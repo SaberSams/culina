@@ -110,3 +110,15 @@ Hiding a page removes its links and makes the direct URL return 404. **Withdraw 
 Open **Business settings → Storefront themes** as an owner. Preview Food truck, Bakery, Restaurant, Café or Market vendor. Check the homepage and any visible menu and schedule before confirming. Only published content appears in the private theme preview. Switching themes preserves your business type, colors, background, heading font, images, drafts and listings.
 
 Existing sites keep Classic. Upgrade every reader before applying another theme. No new SQL is required. Earlier readers reject the optional `website.preset` field. To remove that field from the current settings, apply Classic using the updated host. Verify reader compatibility before rolling back and retain the audit history.
+
+## Guided setup for owners
+
+Finish the operator steps under [Database and authentication](#database-and-authentication). For an existing installation, back up first and run `npm run db:upgrade` before starting this version. Configuration migration 004 preserves earlier settings and adds a progress field. Verify startup with the runtime login. Earlier readers reject the new ledger. Keep traffic paused during rollback and restore a matching backup and application in isolation if necessary.
+
+1. Visit `/admin/setup` on the canonical site. If you see the operator handoff, ask the operator to verify access and sign in with the authorized GitHub account. Return here or choose **Business settings → Guided setup**. Only an active owner can view saved values or submit changes.
+2. Review the business name, type, time zone and units. Confirm the changes before saving. The name appears on the public site immediately.
+3. Keep the current storefront layout or choose another. Saving applies the theme and preserves branding and content.
+4. Choose which dashboard modules to show. Overview stays on. Hiding a screen preserves its data. Changing Catalog can hide or restore approved public listings.
+5. Save and open the dashboard. Later edits are available through Business settings.
+
+Setup progress belongs to the installation. Any active owner can resume at the last committed step. Unsaved edits stay in the current form. If a connection drops or another owner saves first, reload the page and review the saved values. Never send credentials through the wizard.

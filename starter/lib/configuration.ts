@@ -8,6 +8,7 @@ import {
   type Installation,
 } from "@sabersams/culina-db/installation";
 import { modules, parseBusinessSettings, type BusinessSettings } from "./business-settings.ts";
+import { checkpoint, nextStep, type SetupStep } from "./onboarding.ts";
 
 // Same ordered manifest as the operator. Runtime never imports SQL or migration code.
 export const configurationHistory = [
@@ -22,6 +23,7 @@ export const configurationHistory = [
     "003_public_brand_assets.sql",
     "5dca0796eadd8f8c2b46a0606b8c991c8dd7c814c905c0cb8a9ed8f9be7d2fcd",
   ],
+  ["004", "004_onboarding.sql", "b174fb861d8a8dbff26498190b7b0f86359367bafd246ffac088b8455e00dd69"],
 ] as const;
 
 export function storagePlan(settings: BusinessSettings): Installation {
@@ -43,7 +45,7 @@ export class InvalidConfiguration extends Error {}
 /** Read the head, snapshot and activation set at one PostgreSQL statement snapshot. */
 export async function readConfiguration(session: Pick<Session, "query">) {
   const { rows } = await session.query(
-    `SELECT b.revision, a.snapshot,
+    `SELECT b.revision, a.snapshot, a.onboarding_step,
        (SELECT jsonb_object_agg(module, enabled) FROM culina_config.module_activation
           HAVING count(*) = $2 AND bool_and(revision IS NOT DISTINCT FROM b.revision)) AS activation
      FROM culina_config.business_settings b
@@ -82,7 +84,13 @@ export async function readConfiguration(session: Pick<Session, "query">) {
     modules.some((key) => flags[key] !== settings.enabledModules.includes(key))
   )
     throw new InvalidConfiguration("Inconsistent module activation");
-  return Object.freeze({ revision: row.revision, settings });
+  const progress = checkpoint(row.onboarding_step);
+  if (!progress) throw new InvalidConfiguration("Invalid onboarding checkpoint");
+  return Object.freeze({
+    revision: row.revision,
+    settings,
+    ...(progress === "business" ? {} : { onboarding: progress }),
+  });
 }
 
 export class ConfigurationConflict extends Error {
@@ -95,11 +103,12 @@ type Editor = {
   db: Database;
   verifySession: () => Promise<Identity | null>;
   invalidate: () => void | Promise<void>;
+  onboarding?: SetupStep;
 };
 
 /** Bind the trusted installation and session verifier on the server, never in form data. */
 export async function editConfiguration(
-  { db, verifySession, invalidate }: Editor,
+  { db, verifySession, invalidate, onboarding }: Editor,
   expectedRevision: number,
   input: unknown,
   image?: ImageEdit,
@@ -123,6 +132,9 @@ export async function editConfiguration(
     if (owner.rows.length !== 1) throw Error("Owner access required");
     const current = await readConfiguration(tx);
     if (current.revision !== expectedRevision) throw new ConfigurationConflict();
+    if (onboarding && onboarding !== (current.onboarding ?? "business"))
+      throw new ConfigurationConflict();
+    const progress = onboarding ? nextStep[onboarding] : (current.onboarding ?? null);
     const settings = parseBusinessSettings(input);
     for (const slot of ["logo", "hero"] as const) {
       const expected = image?.slot === slot ? image.upload : current.settings.branding?.[slot];
@@ -157,13 +169,14 @@ export async function editConfiguration(
       await replaceImage(tx, image);
     }
     const audit = await tx.query(
-      `INSERT INTO culina_config.configuration_audit(revision,actor,snapshot)
-       VALUES ($1,$2,$3::jsonb) RETURNING snapshot = $3::jsonb AS matches`,
-      [next, actor.subject, JSON.stringify(settings)],
+      `INSERT INTO culina_config.configuration_audit(revision,actor,snapshot,onboarding_step)
+       VALUES ($1,$2,$3::jsonb,$4) RETURNING snapshot = $3::jsonb AS matches`,
+      [next, actor.subject, JSON.stringify(settings), progress],
     );
     if (audit.rows[0]?.matches !== true) throw Error("Inconsistent configuration snapshot");
     const saved = await readConfiguration(tx);
-    if (saved.revision !== next) throw Error("Inconsistent configuration revision");
+    if (saved.revision !== next || (saved.onboarding ?? null) !== progress)
+      throw Error("Inconsistent configuration revision");
     return next;
   });
 

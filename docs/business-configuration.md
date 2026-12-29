@@ -14,6 +14,10 @@ Configuration is supplied by the integrating application. Keep trusted configura
 
 Use `configureAdmin` for feature enforcement and `createKitchen` for stock and recipe settings. See the [admin](../packages/admin/README.md) and [kitchen](../packages/kitchen/README.md) package references. Do not substitute client-supplied settings for trusted authorization or connection selection.
 
+## Guided setup
+
+On the persistent platform, open **Business settings → Guided setup** at `/admin/setup`. See the [owner walkthrough](../starter/README.md#guided-setup-for-owners) and [configuration upgrade](database.md#guided-setup-progress). The setup page reads the saved profile, requires an active owner for every change and resumes across sessions. A visitor sees only the operator handoff. The sandbox has no setup route.
+
 ## Portable installation settings
 
 The platform keeps [business settings](../starter/lib/business-settings.ts) separate from [deployment configuration](../starter/lib/environment.ts). The persistent application reads the current revision from its own PostgreSQL database. A trusted operator imports the installation's non-secret legacy preferences once. The [operator guide](platform.md#update-and-recovery) covers the transition. Use the [owner controls](#owner-workflow) for subsequent edits.

@@ -39,8 +39,8 @@ const access: Record<string, Access> = {
   "culina_config.module_activation": { update: ["enabled", "revision"] },
   "culina_config.access_audit": { read: ["revision"] },
   "culina_config.configuration_audit": {
-    read: ["revision", "snapshot"],
-    insert: ["revision", "actor", "snapshot"],
+    read: ["revision", "snapshot", "onboarding_step"],
+    insert: ["revision", "actor", "snapshot", "onboarding_step"],
   },
   "culina_config.brand_assets": { ...append, remove: true },
 };
