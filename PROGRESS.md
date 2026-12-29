@@ -6,7 +6,7 @@ Record meaningful changes in UTC. Use a revision or issue link when work spans s
 
 ## Guided setup in progress
 
-2026-12-29 17:35 UTC · [Phase 30.4](https://github.com/SaberSams/culina/issues/23) uses existing owner controls. [PR 59 checks](https://github.com/SaberSams/culina/actions/runs/52506995647) passed. Local npm returned HTTP 403. Twenty focused tests passed with local tools, including the PGlite upgrade and rollback checks. Verify both hosts and repeat integration after the first owner change reaches `dev`.
+2026-12-29 17:35 UTC · [Phase 30.4](https://github.com/SaberSams/culina/issues/23) uses existing owner controls. [PR 59 checks](https://github.com/SaberSams/culina/actions/runs/52506995647) passed. Local npm returned HTTP 403. Twenty focused tests passed with local tools, including the PGlite upgrade and rollback checks. An isolated copy with both changes passed 22 focused tests and a synthetic claim through wizard completion. The [first run](https://github.com/SaberSams/culina/actions/runs/52576599094) caught two obsolete upgrade fixtures. Both now create their original configuration versions and pass locally. Recheck both hosts and verify integration when the owner change reaches `dev`.
 
 ## Milestones
 

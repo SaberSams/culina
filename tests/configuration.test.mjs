@@ -1,3 +1,4 @@
+import { legacyConfiguration } from "./fixtures/legacy-configuration.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -680,11 +681,8 @@ test("owner forms reject untrusted claims and serialize audited account revision
 test("configuration 001 upgrades once without importing again and failed upgrades roll back", async (t) => {
   preferences(t);
   const db = await database(t);
-  await installPlatform(db, runtime, init);
-  const before = await audit(db);
-  await db.exec(
-    "DROP TABLE culina_config.brand_assets; DROP FUNCTION culina_config.change_access; DROP TABLE culina_config.access_audit; DELETE FROM culina_config.schema_migrations WHERE version IN ('002','003')",
-  );
+  await legacyConfiguration(db, runtime, owner.subject, 1);
+  const before = (await audit(db)).map((row) => ({ ...row, onboarding_step: null }));
   await assert.rejects(readConfiguration(db));
   await assert.rejects(
     db.transaction(async (tx) => {
@@ -710,11 +708,9 @@ test("002 upgrade and public image edits preserve prior bytes on failed replace 
   const { publicImage } = await import("../starter/lib/brand-images.ts");
   const a = await database(t),
     b = await database(t);
-  for (const db of [a, b]) await installPlatform(db, runtime, init);
-  const original = await audit(a);
-  await a.exec(
-    "DROP TABLE culina_config.brand_assets; DELETE FROM culina_config.schema_migrations WHERE version='003'",
-  );
+  await legacyConfiguration(a, runtime, owner.subject, 2);
+  await installPlatform(b, runtime, init);
+  const original = (await audit(a)).map((row) => ({ ...row, onboarding_step: null }));
   await assert.rejects(readConfiguration(a));
   await assert.rejects(
     a.transaction(async (tx) => {

@@ -2,17 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID, randomBytes } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
-import { readFileSync } from "node:fs";
-import { migrateApplication, initialize, provision } from "@sabersams/culina-db/migrations";
+import { legacyConfiguration } from "./fixtures/legacy-configuration.mjs";
 import { installPlatform } from "../starter/scripts/configuration.ts";
 import { ownerContext } from "../starter/lib/owner.ts";
-import { modules, upgradeBusinessSettings } from "../starter/lib/business-settings.ts";
-import { legacyPreferences } from "../starter/lib/environment.ts";
-import {
-  readConfiguration,
-  editConfiguration,
-  configurationHistory,
-} from "../starter/lib/configuration.ts";
+import { modules } from "../starter/lib/business-settings.ts";
+import { readConfiguration, editConfiguration } from "../starter/lib/configuration.ts";
 
 const subject = "101",
   user = { provider: "github", subject };
@@ -41,23 +35,7 @@ async function fixture(t, legacy = false) {
   });
   await db.exec("CREATE ROLE fixture_runtime LOGIN");
   if (legacy) {
-    await initialize(db, { kind: "fresh", runtimeRole: "fixture_runtime" });
-    await provision(db, { ownerGithubId: subject, locationId: "prep", locationName: "Prep room" });
-    const sources = configurationHistory.slice(0, 3).map(([, name]) => ({
-      name,
-      sql: readFileSync(new URL("../starter/scripts/migrations/" + name, import.meta.url), "utf8"),
-    }));
-    await migrateApplication(db, { schema: "culina_config", lockKey: [1129663561, 28], sources });
-    const settings = upgradeBusinessSettings(legacyPreferences());
-    await db.query(
-      "INSERT INTO culina_config.configuration_audit(revision,event,actor,snapshot) VALUES(1,'import',current_user,$1)",
-      [JSON.stringify(settings)],
-    );
-    await db.exec("INSERT INTO culina_config.business_settings(revision) VALUES (1)");
-    await db.query(
-      "INSERT INTO culina_config.module_activation(module,enabled,revision) SELECT id,true,1 FROM unnest($1::text[]) AS modules(id)",
-      [modules],
-    );
+    await legacyConfiguration(db, "fixture_runtime", subject, 3);
     await installPlatform(db, "fixture_runtime", { kind: "upgrade", importSettings: false });
   } else {
     await installPlatform(db, "fixture_runtime", { kind: "init", ownerGithubId: subject });
