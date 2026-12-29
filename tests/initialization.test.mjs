@@ -115,6 +115,13 @@ test("pending ownership blocks ordinary storage and binds the attempt to the ins
     },
   };
   await assert.rejects(requireInstallation(reader), /unavailable/);
+  const missing = Error("web route unavailable");
+  await assert.rejects(
+    requireInstallation(reader, () => {
+      throw missing;
+    }),
+    (error) => error === missing,
+  );
   assert.notEqual(await pendingClaim(reader), await pendingClaim(reader));
   row.claim_id = claim;
   assert.equal(await pendingClaim(reader), claim);

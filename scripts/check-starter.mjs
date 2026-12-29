@@ -457,6 +457,8 @@ async function setup(profile, index) {
   const runtimeEnv = { ...env };
   delete runtimeEnv.MIGRATION_DATABASE_URL;
   delete runtimeEnv.OWNER_GITHUB_ID;
+  // The host must ignore stale preferences even when it starts before the operator finishes.
+  const stale = { BUSINESS_NAME: "Ignored legacy name", STOCK_LOCATION: "other" };
   // Only the test provider sees this fixture identity.
   const child = spawn(
     process.execPath,
@@ -470,7 +472,11 @@ async function setup(profile, index) {
       "--port",
       new URL(env.APP_ORIGIN).port,
     ],
-    { cwd: app, env: { ...runtimeEnv, CULINA_TEST_OWNER: profile.owner }, stdio: "inherit" },
+    {
+      cwd: app,
+      env: { ...runtimeEnv, ...stale, CULINA_TEST_OWNER: profile.owner },
+      stdio: "inherit",
+    },
   );
   children.push(child);
   const get = (path, session = "") =>
@@ -575,13 +581,11 @@ async function setup(profile, index) {
     await op.end();
   }
   // Neither an explicit retry nor a runtime environment can replace the saved profile.
-  env.BUSINESS_NAME = "Ignored legacy name";
-  env.STOCK_LOCATION = "other";
+  Object.assign(env, stale);
   rejectSetup({ ...env, CULINA_INSTALLATION_ID: randomUUID() }, "upgrade");
   run(["run", "db:upgrade", "--", "--import-settings"], env);
   run(["run", "db:upgrade"], env);
-  runtimeEnv.BUSINESS_NAME = env.BUSINESS_NAME;
-  runtimeEnv.STOCK_LOCATION = env.STOCK_LOCATION;
+  Object.assign(runtimeEnv, stale);
   run(["run", "check:startup"], runtimeEnv);
   run(["run", "db:sample"], { ...env, ALLOW_SYNTHETIC_SEED: "yes" });
   assert.throws(() => run(["run", "db:sample"], { ...env, ALLOW_SYNTHETIC_SEED: "yes" }));

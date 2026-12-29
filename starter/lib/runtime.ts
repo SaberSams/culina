@@ -1,5 +1,4 @@
 import "server-only";
-import { notFound } from "next/navigation";
 import { isDeepStrictEqual } from "node:util";
 import { checkInstallation } from "@sabersams/culina-db/installation";
 import { databaseUrl, publicConfig } from "./config.ts";
@@ -24,11 +23,11 @@ export function runtimePool() {
   return pool;
 }
 
-export async function storage() {
+export async function storage(onPending?: () => never) {
   const pool = runtimePool();
   // Even warm workers check the authoritative snapshot. Never serve an earlier
   // revision after a failed read, or migrate with application credentials.
-  await requireInstallation(pool, notFound);
+  await requireInstallation(pool, onPending);
   const current = await readConfiguration(pool);
   const config = publicConfig(current.settings);
   if (
