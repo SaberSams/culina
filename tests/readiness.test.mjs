@@ -15,7 +15,9 @@ const runtime = {
 function configure(overrides = {}) {
   for (const name of Object.keys(process.env))
     if (
-      /^(VERCEL|CULINA_DEV_|ALLOW_SYNTHETIC_SEED|OWNER_GITHUB_ID|MIGRATION_DATABASE_URL)/.test(name)
+      /^(VERCEL|CULINA_DEV_|CULINA_INSTALLATION_ID|ALLOW_SYNTHETIC_SEED|OWNER_GITHUB_ID|MIGRATION_DATABASE_URL)/.test(
+        name,
+      )
     )
       delete process.env[name];
   Object.assign(process.env, runtime, overrides);

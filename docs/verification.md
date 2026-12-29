@@ -22,6 +22,12 @@ CULINA_CI_PORT=5432 node scripts/check-postgres.mjs
 
 Replace 5432 with the actual mapped local port.
 
+## Operator initialization
+
+Run `node --test tests/initialization.test.mjs tests/readiness.test.mjs` after the shared build. The [operator tests](../tests/initialization.test.mjs) simulate different databases with the same name, reject URL overrides and verify legacy and bound access.
+
+Both PostgreSQL host modes run the [restart fixture](../tests/fixtures/starter-setup.mjs) in new processes. Stop after each committed stage, roll back provisioning before commit, reject a changed ID, owner or input profile, remove a required grant and race two retries. Verify that the runtime cannot overwrite checkpoints or read the initial owner. Check that a revoked owner remains inactive and that the setup, membership, stock and import rows remain unique. A second installation exercises first binding and explicit legacy import with historical data. The running host also rejects a changed ID on a warm worker. Use only the disposable service described above.
+
 ## Installation readiness
 
 After the shared build run `node --test tests/readiness.test.mjs tests/installation.test.mjs`. The [readiness tests](../tests/readiness.test.mjs) reject previews and malformed settings before connecting. They also verify transaction order, target mismatches, history classification, fixed messages, rollback and connection disposal. The installation tests use disposable PGlite storage to distinguish incomplete, newer and altered ledgers.

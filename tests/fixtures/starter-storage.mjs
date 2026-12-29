@@ -36,6 +36,13 @@ try {
   assert.equal(pool.idleCount, pool.totalCount);
   assert.equal(await storage(), instance);
   // Repointing a warm worker must never serve an adapter for its former installation.
+  const id = process.env.CULINA_INSTALLATION_ID;
+  process.env.CULINA_INSTALLATION_ID = randomUUID();
+  try {
+    await assert.rejects(storage(), /Installation unavailable/);
+  } finally {
+    process.env.CULINA_INSTALLATION_ID = id;
+  }
   const original = process.env.DATABASE_URL;
   const changed = new URL(original);
   changed.pathname += "_other";

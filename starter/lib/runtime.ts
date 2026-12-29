@@ -2,6 +2,7 @@ import "server-only";
 import { isDeepStrictEqual } from "node:util";
 import { checkInstallation } from "@sabersams/culina-db/installation";
 import { databaseUrl, publicConfig } from "./config.ts";
+import { requireInstallation } from "./installation.ts";
 import { readConfiguration } from "./configuration.ts";
 import { connection, createStorage } from "./storage.ts";
 
@@ -21,6 +22,7 @@ export async function storage() {
   endpoint = url;
   // Even warm workers check the authoritative snapshot. Never serve an earlier
   // revision after a failed read, or migrate with application credentials.
+  await requireInstallation(pool);
   const current = await readConfiguration(pool);
   const config = publicConfig(current.settings);
   if (

@@ -8,7 +8,11 @@ import {
   migrateApplication,
   provision,
 } from "@sabersams/culina-db/migrations";
-import { modules, upgradeBusinessSettings } from "../lib/business-settings.ts";
+import {
+  modules,
+  upgradeBusinessSettings,
+  type BusinessSettings,
+} from "../lib/business-settings.ts";
 import { configurationHistory, readConfiguration, storagePlan } from "../lib/configuration.ts";
 import { legacyPreferences } from "../lib/environment.ts";
 
@@ -20,11 +24,12 @@ export class ImportRequired extends Error {
   }
 }
 
-type Setup = { kind: "init"; ownerGithubId: string } | { kind: "upgrade"; importSettings: boolean };
+export type Setup =
+  { kind: "init"; ownerGithubId: string } | { kind: "upgrade"; importSettings: boolean };
 
 // Compose the existing helpers on the operator's single outer transaction and lease.
 // Failures propagate to that owner. No nested BEGIN, COMMIT or pool checkout.
-function onSession(tx: Session): Database {
+export function onSession(tx: Session): Database {
   return { transaction: (work) => work(tx) };
 }
 
@@ -76,15 +81,21 @@ export async function installPlatform(db: Database, runtimeRole: string, setup: 
     const scoped = onSession(tx);
     await initialize(scoped, { kind: "fresh", runtimeRole });
     const { settings } = await migrateConfiguration(tx, setup);
-    // Keep the complete existing storage footprint even if an owner hides a screen.
-    await initializeModules(scoped, {
-      ...storagePlan(settings),
-      modules: ["overview", ...moduleStores(modules)],
-    });
+    await installStorage(tx, runtimeRole, settings);
+  });
+}
 
-    // initialize verified the restricted role and its identifier above.
-    const role = '"' + runtimeRole + '"';
-    await tx.exec(`GRANT USAGE ON SCHEMA operations,culina_config TO ${role};
+export async function installStorage(tx: Session, runtimeRole: string, settings: BusinessSettings) {
+  if (!/^[A-Za-z_][A-Za-z0-9_-]{0,62}$/.test(runtimeRole)) throw Error("Invalid runtime role");
+  const scoped = onSession(tx);
+  // Keep the complete existing storage footprint even if an owner hides a screen.
+  await initializeModules(scoped, {
+    ...storagePlan(settings),
+    modules: ["overview", ...moduleStores(modules)],
+  });
+
+  const role = '"' + runtimeRole + '"';
+  await tx.exec(`GRANT USAGE ON SCHEMA operations,culina_config TO ${role};
       GRANT SELECT ON operations.culina_modules,operations.listings,operations.ingredient_prices,operations.production TO ${role};
       GRANT INSERT,UPDATE ON operations.listings,operations.production TO ${role};
       GRANT INSERT ON operations.ingredient_prices TO ${role};
@@ -96,6 +107,5 @@ export async function installPlatform(db: Database, runtimeRole: string, setup: 
       GRANT UPDATE(revision) ON culina_config.business_settings TO ${role};
       GRANT UPDATE(enabled,revision) ON culina_config.module_activation TO ${role};
       GRANT SELECT(revision,snapshot),INSERT(revision,actor,snapshot) ON culina_config.configuration_audit TO ${role}`);
-    await checkInstallation(tx, storagePlan(settings));
-  });
+  await checkInstallation(tx, storagePlan(settings));
 }

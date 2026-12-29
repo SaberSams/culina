@@ -2,9 +2,15 @@ import { withDatabase, type Session } from "@sabersams/culina-db";
 import { checkInstallation, InstallationError } from "@sabersams/culina-db/installation";
 import { moduleStores } from "@sabersams/culina-admin/registry";
 import { modules } from "./business-settings.ts";
-import { authConfig, databaseUrl, publicConfig } from "./config.ts";
-import { configurationHistory, InvalidConfiguration, readConfiguration } from "./configuration.ts";
+import { authConfig, databaseUrl } from "./config.ts";
+import {
+  configurationHistory,
+  InvalidConfiguration,
+  readConfiguration,
+  storagePlan,
+} from "./configuration.ts";
 import { developmentAccent, hosted, requireProduction } from "./environment.ts";
+import { endpoint, installationId, installationState } from "./installation.ts";
 import { runtimeAccess } from "./runtime-access.ts";
 
 // Operator output only. Never interpolate a driver error, deployment value or database row.
@@ -28,7 +34,11 @@ type State = keyof typeof guidance;
 type Reader = Pick<Session, "query">;
 type Connect = (url: string) => Parameters<typeof withDatabase>[0];
 
-async function inspect(tx: Reader, database: string, login: string): Promise<State> {
+export async function runtimeIdentity(
+  tx: Reader,
+  database: string,
+  login: string,
+): Promise<"valid" | "target" | "permissions"> {
   const identity = await tx.query(
     `SELECT current_database()::text=$1 AND session_user::text=$2 AND current_user=session_user AS bound,
         current_setting('transaction_read_only')='on'
@@ -38,7 +48,7 @@ async function inspect(tx: Reader, database: string, login: string): Promise<Sta
         AND NOT EXISTS (SELECT FROM pg_catalog.pg_database WHERE datname=current_database() AND datdba=r.oid)
         AND NOT EXISTS (
           SELECT FROM pg_catalog.pg_namespace n
-          WHERE n.nspname IN ('public','operations','culina_config')
+          WHERE n.nspname IN ('public','operations','culina_config','culina_setup')
             AND (n.nspowner=r.oid OR has_schema_privilege(n.oid,'CREATE')
               OR EXISTS (SELECT FROM pg_catalog.pg_class WHERE relnamespace=n.oid AND relowner=r.oid)
               OR EXISTS (SELECT FROM pg_catalog.pg_proc WHERE pronamespace=n.oid AND proowner=r.oid))
@@ -50,9 +60,18 @@ async function inspect(tx: Reader, database: string, login: string): Promise<Sta
   if (role?.bound !== true) return "target";
   if (role.restricted !== true) return "permissions";
 
+  return "valid";
+}
+
+export async function inspectStorage(
+  tx: Reader,
+  expected: string | undefined,
+  verifying = false,
+): Promise<State> {
   // Inspect catalog markers first. Unrelated tables must never prompt a fresh install.
   const layout = await tx.query(
     `SELECT count(*)=0 AS empty,
+        bool_or(n.nspname='culina_setup') AS managed,
         count(*) FILTER (WHERE (n.nspname,c.relname) IN (
           ('public','culina_schema_migrations'), ('operations','culina_modules'),
           ('culina_config','schema_migrations')) AND c.relkind='r') AS ledgers,
@@ -65,6 +84,12 @@ async function inspect(tx: Reader, database: string, login: string): Promise<Sta
   );
   const schema = layout.rows[0];
   if (schema?.empty === true) return "empty";
+  // During final verification the locked operator has checked the pending checkpoint.
+  if (schema?.managed === true || expected) {
+    const state = await installationState(tx, expected);
+    if (state === "target" || state === "partial") return state;
+    if (state === "installed" && !verifying) return "partial";
+  }
   if (schema?.recognized !== true) return "incompatible";
   if (Number(schema.ledgers) !== 3) return "partial";
 
@@ -93,10 +118,10 @@ async function inspect(tx: Reader, database: string, login: string): Promise<Sta
   if (saved.version !== 1) return "incompatible";
   if (saved.original !== true) return "target";
   const { settings } = await readConfiguration(tx);
-  const { plan } = publicConfig(settings);
+  const plan = storagePlan(settings);
   // Both platform installers keep every store, including those behind disabled screens.
   await checkInstallation(tx, { ...plan, modules: ["overview", ...moduleStores(modules)] });
-  if (!(await runtimeAccess(tx))) return "permissions";
+  if (!(await runtimeAccess(tx, { managed: schema.managed === true }))) return "permissions";
   return saved.owned === true ? "ready" : "owner";
 }
 
@@ -135,22 +160,13 @@ export async function readiness(connect: Connect): Promise<State> {
     return "deployment";
   }
 
-  let runtime: string, database: string, login: string;
+  let runtime: string, database: string, login: string, expected: string | undefined;
   try {
     authConfig();
     developmentAccent();
     runtime = databaseUrl("DATABASE_URL");
-    const url = new URL(runtime);
-    database = decodeURIComponent(url.pathname.slice(1));
-    login = decodeURIComponent(url.username);
-    // A driver parameter must not override the reviewed endpoint, role or TLS policy.
-    for (const key of url.searchParams.keys()) {
-      if (
-        !["sslmode", "channel_binding", "application_name", "connect_timeout"].includes(key) ||
-        url.searchParams.getAll(key).length !== 1
-      )
-        return "configuration";
-    }
+    ({ database, login } = endpoint(runtime));
+    if (process.env.CULINA_INSTALLATION_ID !== undefined) expected = installationId();
   } catch {
     return "configuration";
   }
@@ -159,7 +175,8 @@ export async function readiness(connect: Connect): Promise<State> {
     return await withDatabase(connect(runtime), (db) =>
       db.transaction(async (tx) => {
         await tx.exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
-        return inspect(tx, database, login);
+        const identity = await runtimeIdentity(tx, database, login);
+        return identity === "valid" ? inspectStorage(tx, expected) : identity;
       }),
     );
   } catch (error) {
