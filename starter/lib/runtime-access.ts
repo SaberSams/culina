@@ -101,12 +101,17 @@ export async function runtimeAccess(
     );
     if (procedure.rows[0]?.allowed !== true) return false;
   }
+  // PostgreSQL may reorder WHERE predicates. Guard the sequence-only function
+  // inside CASE so it cannot be evaluated for an ordinary table or index.
   const result = await session.query(
     `SELECT NOT EXISTS (
         SELECT FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON c.relnamespace=n.oid
-        WHERE n.nspname IN ('public','operations') AND c.relkind='S'
-          AND ((NOT $1::boolean AND (NOT has_sequence_privilege(c.oid,'USAGE') OR NOT has_sequence_privilege(c.oid,'SELECT')))
-               OR has_sequence_privilege(c.oid,'UPDATE'))
+        WHERE n.nspname IN ('public','operations')
+          AND CASE WHEN c.relkind='S' THEN
+            has_sequence_privilege(c.oid,'UPDATE') OR
+            (NOT $1::boolean AND (NOT has_sequence_privilege(c.oid,'USAGE')
+              OR NOT has_sequence_privilege(c.oid,'SELECT')))
+          ELSE false END
       ) AS permitted`,
     [beforeGrants],
   );

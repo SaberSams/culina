@@ -236,6 +236,13 @@ async function rehearseSetup(op, operator, runtime, env, runtimeEnv) {
   interrupt("core");
   assert.equal(await stage(), "core");
   expectReadiness(runtimeEnv, "partial");
+  await op.query("GRANT UPDATE ON ALL SEQUENCES IN SCHEMA public TO " + runtime);
+  try {
+    rejectSetup(env, "init");
+    assert.equal(await stage(), "core");
+  } finally {
+    await op.query("REVOKE UPDATE ON ALL SEQUENCES IN SCHEMA public FROM " + runtime);
+  }
   rejectSetup(wrong, "init");
   rejectSetup({ ...env, OWNER_GITHUB_ID: "98765" }, "init");
   rejectSetup({ ...env, BUSINESS_NAME: "Other fixture" }, "init");
