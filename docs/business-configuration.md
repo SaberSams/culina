@@ -16,7 +16,7 @@ Use `configureAdmin` for feature enforcement and `createKitchen` for stock and r
 
 ## Portable installation settings
 
-The platform keeps [business settings](../starter/lib/business-settings.ts) separate from [deployment configuration](../starter/lib/environment.ts). The persistent application reads the current revision from its own PostgreSQL database. A trusted operator imports the installation's non-secret legacy preferences once. The [operator guide](platform.md#update-and-recovery) covers the transition. The owner-facing editor remains [planned](https://github.com/SaberSams/culina/issues/13).
+The platform keeps [business settings](../starter/lib/business-settings.ts) separate from [deployment configuration](../starter/lib/environment.ts). The persistent application reads the current revision from its own PostgreSQL database. A trusted operator imports the installation's non-secret legacy preferences once. The [operator guide](platform.md#update-and-recovery) covers the transition. Use the [owner controls](#owner-workflow) for subsequent edits.
 
 ### Example profile
 
@@ -141,6 +141,24 @@ Enter weekly hours in the local time zone, for example `America/Los_Angeles`. Su
 2. **Publish homepage content** copies the reviewed revision to the public homepage. Later drafts leave that copy unchanged. On conflict, reload the latest draft and review again.
 3. **Withdraw homepage content** hides the published fields and keeps the saved draft. It leaves branding, menus and events alone. Previously downloaded copies may remain.
 
-Version 1 retains the original public `website.description`. Optional `website.draft` is private. Missing `website.published` keeps the original description live, a snapshot replaces it, and explicit `null` hides both. Each write uses the existing revision and audit transaction. Only publication and withdrawal revalidate the public homepage after commit. Drafts refresh the owner views only.
+Version 1 retains the original public `website.description`. Optional `website.draft` is private. Missing `website.published` keeps the original description live, a snapshot replaces it, and explicit `null` hides both. Each write uses the existing revision and audit transaction. For homepage edits, only publication and withdrawal revalidate the public homepage after commit. Drafts refresh the owner views only.
 
 No migration is needed. Upgrade all readers before editing. Older validators reject the new keys. Prefer rolling forward with a compatible reader. For a downgrade after edits, pause writes and verify a matching application and database backup in isolation. Reconcile later changes and withdrawals before restoring traffic. Never reset settings or repeat import.
+
+### Menu, schedule and navigation
+
+With **Catalog** enabled, open **Business settings → Menu and schedule**. Use **Review listings in Catalog** to approve or withdraw individual products and events. A page draft stores display choices only. Each preview and public request reads current listings, so a withdrawn stop or an outdated ingredient statement cannot be restored by publishing an old layout.
+
+1. Choose which pages appear and which link comes first. Home remains available through the business name. The header and homepage use the same order. The first destination gets the prominent button.
+2. Order products by most recent publication, product name or category and product name. Show all remaining market dates or just the earliest date with eligible stops. That date can include multiple stops in start-time order.
+3. Select **Save page draft and preview**. Follow the links to inspect the draft on each enabled page. Preview uses the live homepage content and current approved listings. Changes to homepage copy have a separate draft.
+4. Confirm **Publish page settings** and open the site signed out. A hidden destination has no link and returns 404 even with a preview query. An enabled page with no eligible listings shows an empty message.
+5. **Withdraw public pages** hides both pages and retains the draft. If there was no draft, the previous choices become the draft. To restore the pages, preview and publish again. To keep a product or event off the site when a page returns, withdraw that listing in Catalog.
+
+Events use the business profile time zone independently of homepage hours. Future events appear before opening and stay visible until the local closing minute. A closing time skipped by a clock change expires when the clock jumps past it. A repeated closing time expires on its first occurrence. The next eligible date appears on the next request without an owner edit.
+
+The [page settings adapter](../starter/lib/public-pages.ts) preserves version 1 `navigation` as the live page list. Optional `website.listings` contains `menuOrder` (`recent`, `name`, `category`) and `marketDates` (`all`, `next`). Missing options preserve the existing publication order and all eligible dates. Private `website.pagesDraft` contains both options and its own navigation. There are no listing copies, custom URLs or new tables.
+
+Only active owners with Catalog enabled can use the editor and preview. A signed action must match the installation, owner and current settings revision. Concurrent edits require another review. Drafts refresh owner views only. Publication and withdrawal also refresh home, menu and schedule after commit. Disabling Catalog hides the editor and both pages while preserving settings and approvals. Re-enabling it restores the saved visibility rules.
+
+Upgrade all readers before saving a draft. No SQL migration is required. To undo a presentation change, republish the previous choices or withdraw both pages. Older validators reject the optional keys once written. For a code rollback prefer a compatible reader or pause writes, verify a matching backup in isolation and reconcile subsequent edits and withdrawals before resuming service. Never repeat the settings import.

@@ -14,6 +14,7 @@ import { production } from "@sabersams/culina-costing/production";
 import type { ModuleServices } from "@sabersams/culina-ui/modules";
 import type { Lookup } from "@sabersams/culina-auth";
 import type { publicConfig } from "./config.ts";
+import { arrangeListings } from "./public-pages.ts";
 type ListingRow = { id: string; revision: number } & (
   | { kind: "market"; draft: ReturnType<typeof market> }
   | { kind: "product"; draft: ReturnType<typeof product> }
@@ -146,7 +147,10 @@ export function createStorage(pool: Pool, config: ReturnType<typeof publicConfig
       const source = visible.some((row) => row.kind === "product")
         ? evidence(await kitchen.listCards(), await kitchen.listIngredients(false))
         : { cards: [], stock: [] };
-      return storefront(visible, source, new Date(), config.timeZone);
+      return arrangeListings(
+        storefront(visible, source, new Date(), config.timeZone),
+        config.listings,
+      );
     },
   };
 }

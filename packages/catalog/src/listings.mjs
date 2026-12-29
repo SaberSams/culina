@@ -68,8 +68,8 @@ export function review(draft, source) {
   }
   return approval;
 }
-export function storefront(rows, source, now = new Date(), timeZone = "America/Los_Angeles") {
-  const local = new Intl.DateTimeFormat("sv-SE", {
+function marketClock(now, timeZone) {
+  const clock = new Intl.DateTimeFormat("en-US", {
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -77,7 +77,29 @@ export function storefront(rows, source, now = new Date(), timeZone = "America/L
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).format(now);
+  });
+  // Compare civil minutes on a common scale, independent of the host zone and locale separators.
+  function wallTime(instant) {
+    const parts = Object.fromEntries(clock.formatToParts(instant).map((p) => [p.type, p.value]));
+    return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+  }
+  const instant = Math.floor(Number(now) / 60000) * 60000;
+  const local = wallTime(instant);
+  const yesterday = instant - 86400000;
+  const previousOffset = wallTime(yesterday) - yesterday;
+  return ({ date, end }) => {
+    const close = Date.parse(date + "T" + end + "Z");
+    if (close <= local) return false;
+    // At a backward clock change a closing minute can happen twice. Verify that the
+    // earlier offset actually reached this minute before excluding a later closing.
+    if (previousOffset <= local - instant) return true;
+    const first = close - previousOffset;
+    return first > instant || wallTime(first) !== close;
+  };
+}
+
+export function storefront(rows, source, now = new Date(), timeZone = "America/Los_Angeles") {
+  const stillUpcoming = marketClock(now, timeZone);
   const records = [],
     markets = [];
   for (const row of rows) {
@@ -88,13 +110,14 @@ export function storefront(rows, source, now = new Date(), timeZone = "America/L
       if (![name, address, date, start, end].every((value) => typeof value === "string")) continue;
       try {
         const clean = market(new Map(Object.entries({ name, address, date, start, end })));
-        if (clean.date + " " + clean.end > local) markets.push(clean);
+        if (stillUpcoming(clean)) markets.push(clean);
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
       }
     } else if (
       row.kind === "product" &&
-      source.cards.some((c) => c.id === row.draft.product.recipeId && !c.archived)
+      row.draft?.product &&
+      source.cards.some((c) => c.id === row.draft.product.recipeId && c.archived === false)
     ) {
       records.push({ product: row.draft.product, approval: row.approval, visible: true });
     }

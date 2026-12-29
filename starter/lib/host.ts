@@ -10,8 +10,7 @@ import { verifySession } from "./auth.ts";
 
 import { authConfig } from "./config.ts";
 import { ownerContext } from "./owner.ts";
-
-const publicPaths = ["/", "/menu", "/schedule"];
+import { publicPaths, websitePaths } from "./public-pages.ts";
 
 export function dashboard() {
   return bindDashboard(verifySession);
@@ -53,11 +52,9 @@ export async function owner() {
     origin,
     key,
     verifySession: async () => user,
-    refreshWebsite(published) {
+    refreshWebsite(published, section) {
       invalidateConfiguration();
-      revalidatePath("/admin/settings/website");
-      revalidatePath("/admin/settings");
-      if (published) revalidatePath("/");
+      for (const path of websitePaths(published, section)) revalidatePath(path);
     },
     invalidate: refreshOwnerViews,
   });

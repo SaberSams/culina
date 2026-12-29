@@ -61,3 +61,9 @@ There is no configured percentage coverage threshold or project-wide end-to-end 
 For documentation changes, verify local links, public import paths against manifest exports, example output, and command names against package scripts. A successful build does not guarantee correctness of an integrating application's session or driver wiring.
 
 The [standalone reference environment](../reference/README.md) installs all eight local archives and exercises two fictional installations. Run `npm run test:reference` and set `CULINA_CHROME` to enable the real browser layout checks.
+
+## Public page settings
+
+After building the workspaces, run `node --test tests/public-pages.test.mjs tests/public-theme.test.mjs tests/catalog.test.mjs tests/configuration.test.mjs`. Check the [owner workflow](business-configuration.md#menu-schedule-and-navigation) with multiple products and same-day stops. The tests cover stale and missing approvals, changed evidence, archived recipes, clock changes, exact local closure, the next eligible date, denied reads, revision conflicts, upgrade and refresh paths.
+
+Both persistent application checks preview and publish a reordered menu and schedule, hide one page, withdraw both and verify that the second installation keeps its links. They check private URLs, forged changes, stale confirmations and cache headers. Chromium checks owner form focus, touch targets, overflow, the current destination and keyboard order through both navigation and homepage links at 390, 820 and 1280 CSS pixels. Use a physical device and screen reader separately for manual review.

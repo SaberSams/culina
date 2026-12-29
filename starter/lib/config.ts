@@ -62,6 +62,7 @@ export function publicConfig(stored: BusinessSettings) {
     settings,
     plan,
     navigation: business.navigation,
+    listings: business.website.listings,
     description:
       business.website.published === null
         ? ""

@@ -919,3 +919,87 @@ test("website publication isolates drafts, rejects stale previews and refreshes 
   assert.deepEqual((await readConfiguration(a)).settings.locations, original.settings.locations);
   assert.deepEqual(await readConfiguration(b), original);
 });
+
+test("owners publish a revision of page choices without changing homepage or listing approvals", async (t) => {
+  preferences(t);
+  delete process.env.CULINA_DEV_ACCENT;
+  const { ownerContext } = await import("../starter/lib/owner.ts");
+  const db = await database(t);
+  await installPlatform(db, runtime, init);
+  const refresh = [];
+  const context = {
+    db,
+    origin: "https://a.test",
+    key: Buffer.alloc(32),
+    verifySession: async () => owner,
+    lookup: async () => ({ role: "owner", active: true, actorId: "101" }),
+    invalidate: assert.fail,
+    refreshWebsite: async (published, section) =>
+      refresh.push([(await readConfiguration(db)).revision, published, section]),
+  };
+  const editor = await ownerContext(context);
+  const form = (kind, revision, inputs = {}) => {
+    const data = new FormData();
+    for (const [key, value] of Object.entries({
+      kind,
+      revision,
+      proof: editor.sign(kind, revision),
+      confirm: "yes",
+      ...inputs,
+    }))
+      data.set(key, String(value));
+    return data;
+  };
+  const draft = form("pages-draft", 1, {
+    destinations: "schedule,menu",
+    menuOrder: "name",
+    marketDates: "next",
+  });
+  const original = await readConfiguration(db);
+  const installation = (settings) => createStorage(db, publicConfig(settings));
+  const { store } = installation(original.settings);
+  const market = await store.save(owner.subject, "market", {
+    name: "Spring fair",
+    address: "Town Square",
+    date: "2099-04-01",
+    start: "09:00",
+    end: "11:00",
+  });
+  await store.change(owner.subject, market, 1, { reviewed: true });
+  const before = await operationalState(db);
+  const other = await ownerContext({ ...context, origin: "https://b.test" });
+  assert.equal(await other.save(draft), "invalid");
+  assert.equal(await editor.save(form("pages-publish", 1)), "invalid");
+  assert.equal(await editor.save(draft), "saved");
+  const saved = (await editor.read()).settings;
+  assert.deepEqual(publicConfig(saved), publicConfig(original.settings));
+  assert.equal(await editor.save(draft), "conflict");
+  const invalid = form("pages-publish", 2, { menuOrder: "recent" });
+  assert.equal(await editor.save(invalid), "invalid");
+  assert.equal(await editor.save(form("pages-publish", 2, { confirm: "no" })), "invalid");
+  draft.append("destinations", "home");
+  assert.equal(await editor.save(draft), "invalid");
+  assert.equal(await editor.save(form("pages-publish", 2)), "saved");
+  const published = (await editor.read()).settings;
+  assert.deepEqual(published.navigation, ["home", "schedule", "menu"]);
+  assert.deepEqual(publicConfig(published).listings, { menuOrder: "name", marketDates: "next" });
+  assert.equal(
+    (await installation(published).publicView("schedule")).markets[0].name,
+    "Spring fair",
+  );
+  assert.equal(await editor.save(form("pages-withdraw", 3)), "saved");
+  const withdrawn = (await editor.read()).settings;
+  assert.deepEqual(withdrawn.navigation, ["home"]);
+  assert.deepEqual((await installation(withdrawn).publicView("schedule")).markets, []);
+  assert.deepEqual(withdrawn.website.pagesDraft, saved.website.pagesDraft);
+  assert.equal(withdrawn.website.description, original.settings.website.description);
+  await installPlatform(db, runtime, upgrade);
+  assert.deepEqual((await readConfiguration(db)).settings, withdrawn);
+  assert.deepEqual(await operationalState(db), before);
+  assert.deepEqual(refresh, [
+    [2, false, "pages"],
+    [3, true, "pages"],
+    [4, true, "pages"],
+  ]);
+  assert.equal((await audit(db)).length, 4);
+});

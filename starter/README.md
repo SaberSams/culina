@@ -82,3 +82,9 @@ Rehearse upgrades against disposable copies, preserve a verified backup, test th
 As an owner open **Business settings → Website content**. Enter customer-facing locations, contact details, social profiles and weekly hours in the displayed time zone. Use **Save draft and preview** to review a private copy. Confirm **Publish homepage content**, then check the homepage signed out. **Withdraw homepage content** hides those fields while keeping your draft. Reload after a conflict.
 
 Existing descriptions stay public until publication or withdrawal. Upgrade every reader before the first edit. No SQL change is required. After editing, use a compatible reader for rollback. Older validators reject the new fields. Preserve the database and withdrawal history and never rerun the import.
+
+## Configure the public menu and schedule
+
+Enable Catalog and sign in as an owner. In **Business settings → Menu and schedule** choose which pages to show, their link order, the menu sort and the market dates to include. Save the private draft, check each page in preview and confirm publication. Review individual listings in Catalog. The preview and live site both use current approved products and events. Markets disappear at closing time in the business time zone. The next date option includes every remaining stop that day.
+
+Hiding a page removes its links and makes the direct URL return 404. **Withdraw public pages** hides both without changing approvals or the homepage. Preview and republish to restore eligible listings. Disabling Catalog also hides these controls. Upgrade all readers before saving page choices. Older versions reject the added optional settings. The same upgrade and rollback precautions as homepage edits apply.

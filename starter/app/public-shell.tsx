@@ -1,4 +1,4 @@
-import type { WebsiteContent } from "../lib/business-settings.ts";
+import type { PublicPage, WebsiteContent } from "../lib/business-settings.ts";
 import type { CSSProperties } from "react";
 import type { Listing } from "@sabersams/culina-catalog";
 import {
@@ -11,7 +11,7 @@ import {
   type PublicTheme,
 } from "../lib/public-theme.ts";
 
-type Pages = readonly ("home" | "menu" | "schedule")[];
+type Pages = readonly PublicPage[];
 type ProductCard = Pick<Listing, "id" | "category" | "name" | "description" | "statements"> & {
   variants: readonly Pick<
     Listing["variants"][number],
@@ -30,38 +30,59 @@ export type PublicView =
   | { kind: "menu"; products: readonly ProductCard[] }
   | { kind: "schedule"; timeZone: string; markets: readonly MarketCard[] };
 
-type Identity = { name: string; pages: Pages };
+type Identity = { name: string; pages: Pages; pagePreview?: boolean };
 type HeroProps = Identity & { description: string };
 
-function HeroLinks({ pages }: { pages: Pages }) {
+function destination(page: PublicPage, preview = false) {
+  if (preview) return "/admin/settings/pages?preview=" + page;
+  return page === "home" ? "/" : "/" + page;
+}
+
+function PageLinks({
+  pages,
+  pagePreview,
+  active,
+}: Pick<Identity, "pages" | "pagePreview"> & { active?: PublicPage }) {
   return (
     <>
-      {pages.includes("menu") && (
-        <a className="store-button" href="/menu">
-          Explore the menu
-        </a>
-      )}
-      {pages.includes("schedule") && <a href="/schedule">Find us at a market</a>}
+      {pages
+        .filter((page) => page === "menu" || page === "schedule")
+        .map((page, index) => (
+          <a
+            key={page}
+            href={destination(page, pagePreview)}
+            className={!active && index === 0 ? "store-button" : undefined}
+            aria-current={page === active ? "page" : undefined}
+          >
+            {active
+              ? page === "menu"
+                ? "Menu"
+                : "Schedule"
+              : page === "menu"
+                ? "Explore the menu"
+                : "Find us at a market"}
+          </a>
+        ))}
     </>
   );
 }
 
 const heroes = {
-  classic: ({ name, pages, description }: HeroProps) => (
+  classic: ({ name, pages, description, pagePreview }: HeroProps) => (
     <section className="store-hero" data-hero="classic">
       <p>Made with care</p>
       <h1>{name}</h1>
       <p>{description}</p>
-      <HeroLinks pages={pages} />
+      <PageLinks pages={pages} pagePreview={pagePreview} />
     </section>
   ),
-  centered: ({ name, pages, description }: HeroProps) => (
+  centered: ({ name, pages, description, pagePreview }: HeroProps) => (
     <section className="store-hero" data-hero="centered">
       <header>
         <h1>{name}</h1>
         <p>{description}</p>
       </header>
-      <HeroLinks pages={pages} />
+      <PageLinks pages={pages} pagePreview={pagePreview} />
     </section>
   ),
 } satisfies Record<PublicTheme["slots"]["hero"], (props: HeroProps) => React.ReactElement>;
@@ -134,6 +155,7 @@ export function Storefront({
   name,
   logo,
   pages,
+  pagePreview,
   view,
   theme,
 }: Identity & { logo?: BrandImage; view: PublicView; theme?: ThemeOptions }) {
@@ -147,18 +169,16 @@ export function Storefront({
       style={{ "--store-accent": tokens.accent } as CSSProperties}
     >
       <header className="store-nav">
-        <a className="store-brand" href="/">
+        <a
+          className="store-brand"
+          href={destination("home", pagePreview)}
+          aria-current={view.kind === "home" ? "page" : undefined}
+        >
           {logo && <img src={assetPath(logo.id)} alt={logo.alt} width={64} height={64} />}
           {name}
         </a>
         <nav aria-label="Storefront">
-          {pages.map((page) =>
-            page !== "menu" && page !== "schedule" ? null : (
-              <a key={page} href={"/" + page}>
-                {page === "menu" ? "Menu" : "Schedule"}
-              </a>
-            ),
-          )}
+          <PageLinks pages={pages} pagePreview={pagePreview} active={view.kind} />
           <a href="/admin">Admin</a>
         </nav>
       </header>
@@ -169,6 +189,7 @@ export function Storefront({
               <Hero
                 name={view.content?.headline ?? name}
                 pages={pages}
+                pagePreview={pagePreview}
                 description={view.content?.description ?? view.description}
               />
               {view.hero && <img src={assetPath(view.hero.id)} alt={view.hero.alt} />}
