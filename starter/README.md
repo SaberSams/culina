@@ -6,6 +6,18 @@ This directory hosts the persistent Next.js application. When working in the ful
 
 The ninth dashboard package is private and **not yet released**. From Culina, run `npm ci --ignore-scripts`, `npm run build`, then `npm run starter:export -- ../my-food-business`. The destination must be a new directory outside the workspace. The exporter packs all nine packages with exact versioned filenames, copies only the starter sources, and copies the independent checked-in lockfile, refreshing local archive entries if needed. In that new directory run `npm ci --ignore-scripts` (commit package.json, package-lock.json and the nine archives to your **private** new repository). Do not commit the parent monorepo or symlink its node_modules. The export includes the Apache 2.0 license for Culina and the starter. Keep credentials and business data out of version control. Node 22.14+ (22 LTS or 24+) is required.
 
+## Read the startup result
+
+Run `npm run check:startup` from this directory with only the runtime settings. The command prints one state and a suggested action. Keep the output in a trusted shell. Only `ready` exits 0. Every other state exits 1 and stops `npm start`. Run the check separately before switching traffic if your host starts Next.js directly.
+
+- For `deployment` or `configuration`, check Production metadata, origin, OAuth, session key and runtime URL. The URL accepts one each of `sslmode`, `channel_binding`, `application_name` and `connect_timeout`.
+- For `unavailable`, `target` or `permissions`, confirm connectivity, database, login, provider branch, original stock binding and effective runtime grants. A cloned database may have identical names and records.
+- For `empty` or `partial`, verify the intended target, backup and setup history before the operator chooses an initial install, upgrade or recovery.
+- For `drifted` or `incompatible`, hold traffic and reconcile the saved profile, activation, migration records and all installed stores against a compatible revision. Preserve audit history.
+- For `owner`, verify active owner access with the trusted operator.
+
+The check uses one read-only snapshot and does not change the installation. Verify actual sign-in, public pages and authorized writes separately before rollout.
+
 ## Database and authentication
 
 1. Create a dedicated empty PostgreSQL database per installation, with separate schema-owner/migration and runtime login roles. Local loopback PostgreSQL is supported. For remote databases, specify `sslmode=verify-full` and use certificate validation. Set `DATABASE_URL` to runtime. Supply `MIGRATION_DATABASE_URL` only in a separate operator shell and verify both connect to the same installation (the host may differ for pooled vs direct connections). Never use the operator credential in the production web app.

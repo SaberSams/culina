@@ -76,6 +76,8 @@ The operator calls `initializeModules(db, config)` after the primary location is
 
 At server startup, call `checkInstallation(session, config)` from the installation entry with the runtime account. It reads the core history, relation names, active stock location, module checksums and required module columns. Missing or inconsistent storage rejects startup. This check does not verify all write permissions or replace the operator's structural comparison. Keep the server unavailable until the operator resolves the mismatch.
 
+The installation entry also exports `InstallationError`. Its `state` distinguishes a missing migration suffix (`partial`), inconsistent history, relations or location (`drifted`) and unsupported versions or module storage types (`incompatible`). Invalid arguments and database driver exceptions remain separate. Handle them as failures and keep all exception details private.
+
 ## Disposable local example
 
 From the Culina workspace after building, use its PGlite development dependency to verify fresh setup without connecting to a live database.

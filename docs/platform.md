@@ -23,6 +23,28 @@ This builds shared code before the Next.js Webpack build. The platform consumes 
 
 The Next.js configuration rejects nonempty migration URL, owner ID and seed controls. Existing local installations must move these out of automatically loaded environment files and restart. Explicitly set business name and description if relying on the earlier sample defaults. This build uses neutral fallback text. Do not run sample seeding for a business.
 
+## Check installation readiness
+
+Run `npm --prefix starter run check:startup` after building the workspaces. Use the same runtime settings and login as the candidate. Keep the command and its output in a trusted shell. It opens one read-only, repeatable-read transaction and never runs operator SQL. The source and standalone start commands stop on any result except `ready`. Builds stay offline. On hosts that invoke Next.js directly, run the check separately before routing traffic. No visitor endpoint reports these states.
+
+| State | Next step |
+| --- | --- |
+| `deployment` | Check Production metadata and remove operator variables, seed flags and hosted development overrides. Previews and custom environments are rejected before connecting. |
+| `configuration` | Verify the canonical origin, client settings, session key and connection URL. Use each supported URL option at most once. The options are `sslmode`, `channel_binding`, `application_name` and `connect_timeout`. |
+| `unavailable` | Check the endpoint, network, TLS and service health. Retry with the same runtime settings. |
+| `target` | Verify the actual database, session login and primary location recorded during the first import. Check the provider branch independently. |
+| `permissions` | Review the login and its effective grants with the operator. Check ownership, memberships, CREATE privileges and missing or excessive access. Keep privileged credentials out of the runtime. |
+| `empty` | No application relations were found. Confirm a dedicated, unused target and initial owner before following the setup procedure. |
+| `partial` | Check which ledgers exist and which known steps committed. Verify the backup and determine whether a legacy import or upgrade is needed. |
+| `drifted` | Compare recorded checksums, activation, stock binding, audit revisions and stored settings to a verified copy. Preserve the original records. |
+| `incompatible` | Check for an unrelated database, newer history or unsupported storage or settings. Use a compatible revision or rehearse a forward repair. |
+| `owner` | Verify active owner access out of band. Keep setup and account recovery under operator control. |
+| `ready` | Exit code 0. Test sign-in, access rules and public content before admitting traffic. All other states exit 1. |
+
+The check compares the actual database and login with the trusted URL. It also checks the original location against the latest saved profile and active stock record. A clone can share these values. Confirm the intended provider project, endpoint and branch independently. A durable installation ID and resumable operator checkpoints are tracked in [#21](https://github.com/SaberSams/culina/issues/21).
+
+All three physical stores must remain intact, including those hidden from navigation. The diagnostic inspects runtime grants without issuing writes. It cannot prove the provider accepts writes, verify OAuth with GitHub, or replace the operator's full schema comparison. A failed check leaves installation state unchanged. Keep the prior compatible revision serving while investigating.
+
 ## Vercel
 
 Import the same reviewed repository for each independently managed installation. Choose Next.js, Root Directory **starter** and enable **Include source files outside of the Root Directory**. Use the checked-in [commands](../starter/vercel.json), default output and Node 24. Keep system variables enabled. The install command changes to the repository root. The build validates production metadata before building from that root. The exported standalone app retains its own configuration.

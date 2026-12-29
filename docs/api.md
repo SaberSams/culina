@@ -46,7 +46,7 @@ The [admin registry entry](../packages/admin/README.md#module-registry) exposes 
 | migrationManifest(sources)       | Ordered version/name/SQL/checksum records                            |
 | migrateApplication(db, options)  | Promise of pending/applied migration file names                      |
 
-The last four functions and `initializeModules(db, config)` are available only from `/migrations`. The module installer returns the applied names. The read-only `/installation` entry provides `installationPlan(config)` for synchronous validation and `checkInstallation(session, config)` for asynchronous startup checks. See [startup configuration](business-configuration.md#server-startup). Failures reject; do not retry ambiguous commits until the ledger or persisted state is checked. Details: [database package](../packages/db/README.md).
+The last four functions and `initializeModules(db, config)` are available only from `/migrations`. The module installer returns the applied names. The read-only `/installation` entry provides `installationPlan(config)` for synchronous validation and `checkInstallation(session, config)` for asynchronous startup checks. Use the exported `InstallationError.state` on caught installation errors to distinguish `partial`, `drifted` and `incompatible`. Driver and input errors remain separate. See [startup configuration](business-configuration.md#server-startup). Failures reject; do not retry ambiguous commits until the ledger or persisted state is checked. Details: [database package](../packages/db/README.md).
 
 ## Kitchen factory
 

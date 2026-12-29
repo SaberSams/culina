@@ -2,11 +2,17 @@ import type { Session } from "./index.js";
 import { history } from "./history.generated.js";
 import {
   installationPlan,
+  InstallationError,
   checkCore,
   installedVersions,
   type Installation,
 } from "./module-plan.js";
-export { installationPlan, type Installation, type Store } from "./module-plan.js";
+export {
+  installationPlan,
+  InstallationError,
+  type Installation,
+  type Store,
+} from "./module-plan.js";
 type Reader = Pick<Session, "query">;
 const probes = {
   catalog: {
@@ -63,7 +69,8 @@ export async function checkInstallation(session: Reader, config: Installation) {
   if (!schema || !required.length) return;
   const versions = await installedVersions(session, schema);
   for (const key of required) {
-    if (versions[key] !== history[key].length) throw Error("Missing module migration: " + key);
+    if (versions[key] !== history[key].length)
+      throw new InstallationError("partial", "Missing module migration: " + key);
     const { table, columns } = probes[key];
     // The false join produces one typed null row even on an empty installation.
     // PostgreSQL checks column access without returning any operational records.
@@ -76,6 +83,6 @@ export async function checkInstallation(session: Reader, config: Installation) {
       rows.length !== 1 ||
       Object.entries(columns).some(([name, type]) => rows[0]?.[name] !== type)
     )
-      throw Error("Incompatible module storage: " + key);
+      throw new InstallationError("incompatible", "Incompatible module storage: " + key);
   }
 }
