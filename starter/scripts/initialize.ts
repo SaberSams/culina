@@ -20,7 +20,7 @@ type Stage = "core" | "configured" | "installed" | "ready";
 type Operation = Setup & { bind?: boolean };
 type Target = { id: string; database: string; runtime: string; operator: string };
 
-export function setupTarget(runtime: string, operator: string): Target {
+export function setupTarget(runtime: string, operator: string, id?: string): Target {
   const a = endpoint(runtime),
     b = endpoint(operator);
   if (
@@ -29,7 +29,7 @@ export function setupTarget(runtime: string, operator: string): Target {
     !/^[A-Za-z_][A-Za-z0-9_-]{0,62}$/.test(a.login)
   )
     throw Error("Invalid setup target");
-  return { id: installationId(), database: a.database, runtime: a.login, operator: b.login };
+  return { id: installationId(id), database: a.database, runtime: a.login, operator: b.login };
 }
 
 function profileDigest() {

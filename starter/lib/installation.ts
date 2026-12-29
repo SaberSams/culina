@@ -1,13 +1,12 @@
 import type { Session } from "@sabersams/culina-db";
-import { pattern } from "./environment.ts";
+import { value } from "./environment.ts";
 
 type Reader = Pick<Session, "query">;
 
-export function installationId() {
-  return pattern(
-    "CULINA_INSTALLATION_ID",
-    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i,
-  ).toLowerCase();
+export function installationId(id = value("CULINA_INSTALLATION_ID")) {
+  if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))
+    throw Error("Invalid configuration: CULINA_INSTALLATION_ID");
+  return id.toLowerCase();
 }
 
 export function endpoint(url: string) {

@@ -1,3 +1,5 @@
+import { linkedNeon, checkNeonLogin } from "./neon.mjs";
+
 // Shared by the Next.js demo config and the platform, including before workspaces build.
 const env = process.env;
 
@@ -5,15 +7,15 @@ const env = process.env;
 const runtimeKeys = ["DATABASE_URL", "GITHUB_CLIENT_SECRET", "SESSION_KEY"];
 const integrationKey =
   /(^|_)(DATABASE_URL(_UNPOOLED)?|GITHUB_CLIENT_SECRET|SESSION_KEY|PGPASSWORD|POSTGRES_(PRISMA_URL|URL(_NON_POOLING|_NO_SSL)?|PASSWORD))$/;
-function hasExtraCredentials(sandbox) {
-  return Object.keys(env).some(
+function extraCredentials(sandbox) {
+  return Object.keys(env).filter(
     (key) => (sandbox || !runtimeKeys.includes(key)) && integrationKey.test(key) && env[key],
   );
 }
 
 export function requireSandbox() {
   if (
-    hasExtraCredentials(true) ||
+    extraCredentials(true).length ||
     env.CULINA_INSTALLATION_ID ||
     env.GITHUB_CLIENT_ID ||
     env.OWNER_GITHUB_ID ||
@@ -33,7 +35,13 @@ export function requireProduction() {
   if (env.CULINA_DEV_ACCENT !== undefined) throw Error("Remove local overrides from Vercel");
   if (env.MIGRATION_DATABASE_URL || env.OWNER_GITHUB_ID || env.ALLOW_SYNTHETIC_SEED)
     throw Error("Remove operator credentials and seed settings from Vercel");
-  if (hasExtraCredentials(false)) throw Error("Remove extra integration credentials from Vercel");
+  return integrationUrl();
+}
+
+export function integrationUrl() {
+  const extra = extraCredentials(false);
+  if (extra.length || env.CULINA_NEON_PREFIX !== undefined) return linkedNeon(env, extra);
+  if (env.DATABASE_URL && URL.canParse(env.DATABASE_URL)) checkNeonLogin(new URL(env.DATABASE_URL));
 }
 
 export function hosted() {

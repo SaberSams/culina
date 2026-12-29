@@ -1442,6 +1442,16 @@ try {
   await admin.connect();
   if (!direct) installExport();
   run(["run", "typecheck"]);
+  execFileSync(
+    process.execPath,
+    ["--experimental-strip-types", resolve("tests/fixtures/neon-bootstrap.mjs")],
+    {
+      cwd: app,
+      env: envBase,
+      stdio: "inherit",
+      timeout: 60000,
+    },
+  );
   run(["run", "check:providers", "--", directHost, registeredCallback], {
     ...envBase,
     ...providerSettings,
