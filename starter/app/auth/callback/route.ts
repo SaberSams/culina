@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookieName, cookieOptions, finishLogin, unavailable } from "../../../lib/auth.ts";
 import { authConfig } from "../../../lib/config.ts";
 import { canEnter } from "../../../lib/host.ts";
+import { acceptOwner } from "../../../lib/owner-claim.ts";
+import { runtimePool } from "../../../lib/runtime.ts";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -29,7 +31,10 @@ export async function GET(request: NextRequest) {
       );
       if (candidate) {
         reason = "database";
-        if (await canEnter(candidate.user)) session = candidate;
+        const accepted =
+          candidate.claim === null ||
+          (await acceptOwner(runtimePool(), candidate.user, candidate.claim));
+        if (accepted && (await canEnter(candidate.user))) session = candidate;
         else reason = "membership";
       }
     }

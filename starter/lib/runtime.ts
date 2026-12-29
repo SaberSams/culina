@@ -15,14 +15,19 @@ export function invalidateConfiguration() {
   installation = undefined;
 }
 
-export async function storage() {
+export function runtimePool() {
   const url = databaseUrl("DATABASE_URL");
   if (endpoint && endpoint !== url) throw Error("Restart the host after changing installations");
   pool ??= connection(url);
   endpoint = url;
+  return pool;
+}
+
+export async function storage(onPending?: () => never) {
+  const pool = runtimePool();
   // Even warm workers check the authoritative snapshot. Never serve an earlier
   // revision after a failed read, or migrate with application credentials.
-  await requireInstallation(pool);
+  await requireInstallation(pool, onPending);
   const current = await readConfiguration(pool);
   const config = publicConfig(current.settings);
   if (

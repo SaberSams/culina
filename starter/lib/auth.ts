@@ -9,9 +9,11 @@ import {
 import { cookies } from "next/headers";
 import { identity } from "@sabersams/culina-auth";
 import { authConfig, databaseUrl } from "./config.ts";
+import { installationId } from "./installation.ts";
 
 const maxAge = 8 * 60 * 60;
 const stateAge = 10 * 60;
+const ordinaryLogin = "00000000-0000-0000-0000-000000000000";
 type Payload = { value: string; expires: number };
 type Purpose = "state" | "session";
 
@@ -38,7 +40,9 @@ export function cookieOptions(age: number) {
 function binding(purpose: Purpose) {
   const { origin, clientId } = authConfig();
   const db = new URL(databaseUrl("DATABASE_URL"));
-  return Buffer.from(JSON.stringify([origin, purpose, clientId, db.host, db.pathname]));
+  const scope = [origin, purpose, clientId, db.host, db.pathname];
+  if (process.env.CULINA_INSTALLATION_ID !== undefined) scope.push(installationId());
+  return Buffer.from(JSON.stringify(scope));
 }
 function seal(purpose: Purpose, value: string, age: number) {
   const { key } = authConfig();
@@ -80,7 +84,7 @@ function equal(a: string, b: string) {
     y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 }
-export function startLogin() {
+export function startLogin(claim: string | null = null) {
   const { clientId, callback } = authConfig();
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(32).toString("base64url");
@@ -95,7 +99,9 @@ export function startLogin() {
     allow_signup: "false",
   }).toString();
   // GitHub OAuth App server-side code exchange binds the code to the app secret, redirect and state.
-  return { redirect, cookie: seal("state", state + "." + verifier, stateAge), age: stateAge };
+  // Keep the server-selected attempt inside the encrypted cookie, out of OAuth URLs.
+  const cookie = seal("state", [state, verifier, claim ?? ordinaryLogin].join("."), stateAge);
+  return { redirect, cookie, age: stateAge };
 }
 async function providerIdentity(token: string) {
   if (!/^[A-Za-z0-9_]{10,512}$/.test(token)) return null;
@@ -120,11 +126,14 @@ export async function finishLogin(
   state: string | null,
   cookie: string | undefined,
 ) {
-  const [expected, verifier] = (unseal("state", cookie) ?? "").split(".");
+  const [expected, verifier, attempt, extra] = (unseal("state", cookie) ?? "").split(".");
   if (
     !expected ||
     !verifier ||
     !/^[A-Za-z0-9_-]{43}$/.test(verifier) ||
+    !attempt ||
+    !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(attempt) ||
+    extra !== undefined ||
     !state ||
     state.length > 128 ||
     !equal(state, expected) ||
@@ -157,7 +166,12 @@ export async function finishLogin(
       ? Math.min(maxAge, data.expires_in)
       : maxAge;
   return user && age > 0
-    ? { user, cookie: seal("session", user.subject + "." + data.access_token, age), age }
+    ? {
+        user,
+        claim: attempt === ordinaryLogin ? null : attempt,
+        cookie: seal("session", user.subject + "." + data.access_token, age),
+        age,
+      }
     : null;
 }
 export async function verifySession() {

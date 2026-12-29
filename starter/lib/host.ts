@@ -1,4 +1,5 @@
 import "server-only";
+import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { createNextDashboardHost } from "@sabersams/culina-dashboard/server";
@@ -19,7 +20,7 @@ export async function canEnter(user: NonNullable<Awaited<ReturnType<typeof verif
   return (await bindDashboard(async () => user)).canEnter();
 }
 async function bindDashboard(verify: typeof verifySession) {
-  const { config, services, lookup } = await storage();
+  const { config, services, lookup } = await storage(notFound);
   return createNextDashboardHost({
     settings: config.settings,
     services,
@@ -44,7 +45,7 @@ function refreshOwnerViews() {
 export async function owner() {
   const user = await verifySession();
   if (!user) return null;
-  const { db, lookup } = await storage();
+  const { db, lookup } = await storage(notFound);
   const { origin, key } = authConfig();
   return ownerContext({
     db,
@@ -62,7 +63,7 @@ export async function owner() {
 
 export async function saveBusinessSettings(expectedRevision: number, input: unknown) {
   if ((await headers()).get("origin") !== canonicalOrigin()) throw Error("Invalid request origin");
-  const { db } = await storage();
+  const { db } = await storage(notFound);
   return editConfiguration(
     {
       db,

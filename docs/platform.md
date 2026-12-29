@@ -18,14 +18,16 @@ This builds shared code before the Next.js Webpack build. The platform consumes 
 1. Use a separate empty PostgreSQL database with an operator login and a different restricted runtime login. See the [database setup and role example](../starter/README.md#database-and-authentication). For remote connections require certificate verification with `sslmode=verify-full`. Confirm both logins target the intended database and branch. A matching database name alone is insufficient.
 2. Copy [the example](../starter/.env.example) to `starter/.env.local` for local development only. Generate a UUID once with `node -p "require('node:crypto').randomUUID()"`. Save it as `CULINA_INSTALLATION_ID` in the protected runtime settings and use the same value in the operator shell. Keep it with your backup inventory. Use `APP_ORIGIN=http://localhost:3000` locally. Set your own identity, description, color, time zone, category and stock settings. Example branding is fictional. Keep the primary stock ID aligned with the installation. The platform validates these [portable settings](business-configuration.md#portable-installation-settings) independently of the deployment credentials.
 3. Register an independent GitHub OAuth app for each origin. For local use register `http://localhost:3000/auth/callback`. Set the client ID, client secret, independent 32-byte random hex session key and restricted `DATABASE_URL`. Keep the file untracked. Never put operator settings, access tokens or database credentials in client variables.
-4. In a separate, trusted operator shell, supply `MIGRATION_DATABASE_URL` and the verified owner's numeric `OWNER_GITHUB_ID` for the initial command only. Run `npm --prefix starter run db:init` at the repository root. The command reads the runtime configuration from the app directory and records the reviewed business preferences as revision 1. Keep the original preferences for rollback. Subsequent starts read the database. The first visitor receives no privileges. Retry only with the same verified installation, owner and stock location. Investigate conflicts instead of overwriting membership. Close the operator shell.
-5. In the application shell run `npm --prefix starter run check:startup` and `npm run platform:start`. For local editing use `npm run platform:dev` instead of the production start command. Rebuild after shared code changes. Visit `/admin`, sign in, review inventory and recipes and check that only approved content appears at `/menu` and `/schedule`.
+4. In a trusted operator shell supply `MIGRATION_DATABASE_URL` and the intended owner's independently verified numeric `OWNER_GITHUB_ID`. Run `npm --prefix starter run db:init` from the repository root. This pins the account and installation, reserves stock and imports the reviewed business preferences as revision 1. The final storage checkpoint is `ready`, but the startup check reports `claim`. No membership exists yet. Retain the original inputs for recovery.
+5. In a separate runtime-only shell start the built application with `npm --prefix starter run start:claim`. For local development use `npm run platform:dev`. Keep the canonical origin accessible only to the setup participants. On a host that starts Next.js directly, protect the canonical site and confirm `claim` with the startup check before continuing.
+6. In the original operator shell run `npm --prefix starter run db:authorize-owner`, then close the shell. Have the intended owner visit `/admin/sign-in`, choose **Sign in with GitHub** and finish within 15 minutes of authorization and 10 minutes of starting sign-in. Only the pinned numeric account can complete this step. No claim value needs to be copied or sent to the browser.
+7. Stop the temporary start process. In the application shell run `npm --prefix starter run check:startup` and confirm `ready` before normal startup with `npm run platform:start`. Check `/admin`, inventory and recipes and confirm only approved content appears at `/menu` and `/schedule`. Rebuild after shared code changes.
 
 The Next.js configuration rejects nonempty migration URL, owner ID and seed controls. Existing local installations must move these out of automatically loaded environment files and restart. Explicitly set business name and description if relying on the earlier sample defaults. This build uses neutral fallback text. Do not run sample seeding for a business.
 
 ## Check installation readiness
 
-Run `npm --prefix starter run check:startup` after building the workspaces. Use the same runtime settings and login as the candidate. Keep the command and its output in a trusted shell. It opens one read-only, repeatable-read transaction and never runs operator SQL. The source and standalone start commands stop on any result except `ready`. Builds stay offline. On hosts that invoke Next.js directly, run the check separately before routing traffic. No visitor endpoint reports these states.
+Run `npm --prefix starter run check:startup` after building the workspaces. Use the same runtime settings and login as the candidate. Keep the command and its output in a trusted shell. It opens one read-only, repeatable-read transaction and never runs operator SQL. Normal source and standalone start commands require `ready`. The temporary `start:claim` command requires `claim` and is only for protected first sign-in. Builds stay offline. On hosts that invoke Next.js directly, run the check separately before routing traffic. No visitor endpoint reports these states.
 
 | State | Next step |
 | --- | --- |
@@ -38,6 +40,7 @@ Run `npm --prefix starter run check:startup` after building the workspaces. Use 
 | `partial` | Check which ledgers exist and which known steps committed. Verify the backup and determine whether a legacy import or upgrade is needed. |
 | `drifted` | Compare recorded checksums, activation, stock binding, audit revisions and stored settings to a verified copy. Preserve the original records. |
 | `incompatible` | Check for an unrelated database, newer history or unsupported storage or settings. Use a compatible revision or rehearse a forward repair. |
+| `claim` | Storage passed verification. Complete the [first owner sign-in](#configure-an-installation) on the protected site. |
 | `owner` | Verify active owner access out of band. Keep setup and account recovery under operator control. |
 | `ready` | Exit code 0. Test sign-in, access rules and public content before admitting traffic. All other states exit 1. |
 
@@ -62,10 +65,16 @@ Keep traffic paused until setup and `check:startup` both pass. A fresh `db:init`
 | Last committed checkpoint | What the next run does |
 | --- | --- |
 | None | Verify an empty target and install the core. A rejected preflight leaves no setup record. |
-| `core` | Match the original owner and settings, provision the primary location and owner, then import revision 1. |
+| `core` | Match the pinned owner and settings, provision the primary location and import revision 1. |
 | `configured` | Use saved settings to install all stores and apply runtime grants. |
 | `installed` | Verify the installation through the actual runtime login. Repair missing grants as the operator before retrying. |
-| `ready` | An initialization retry verifies the original active owner and runtime. It cannot add or reactivate an owner. |
+| `ready` | An initialization retry checks the pending state or the original active owner. It cannot issue a claim, add membership or reactivate anyone. |
+
+## First owner recovery
+
+Keep traffic paused. If a sign-in times out, check readiness first. For `claim`, verify the target and original GitHub ID out of band. Repeat `db:authorize-owner` with the same inputs and start a **new** sign-in. This revokes earlier attempts. Rerunning `db:init` never extends an authorization. If the callback disconnected after commit and readiness is `ready`, sign in normally. A completed claim cannot be replayed.
+
+For `owner`, a mismatched account, an incorrect pinned ID or a conflicting access history, stop and involve the trusted operator. Preserve the [claim history](database.md#operator-checkpoints) and verify backups. Do not reset the record, change the installation ID, delete membership or use setup to recover a suspended account. Never run an older host against a pending installation.
 
 ## Update and recovery
 
@@ -73,10 +82,10 @@ Pin the prior deployment and environment. Back up and rehearse on a disposable c
 
 | Starting state | Operator action at the repository root |
 | --- | --- |
-| Empty dedicated database | Run `npm --prefix starter run db:init` with the verified initial owner ID and reviewed business preferences. |
+| Empty dedicated database | Follow [initial setup and sign-in](#configure-an-installation). |
 | Existing platform using environment preferences | Verify the backup, original business variables, recipe category and stock ID. Run `npm --prefix starter run db:upgrade -- --bind-installation --import-settings`. The operator's PostgreSQL identity is recorded for the import. This command never provisions an owner. |
 | Already configured, no setup record | Run `npm --prefix starter run db:upgrade -- --bind-installation`. Keep the saved settings and owners. |
-| Already bound platform | Run `npm --prefix starter run db:upgrade`. No legacy variables are needed. Repeating an explicit import preserves the saved values and history. |
+| Already bound platform | Run `npm --prefix starter run db:upgrade` before starting this host. This appends setup migration 002 and preserves existing memberships. Bound sessions need fresh sign-in. No legacy variables are needed. Repeating an explicit import preserves the saved values and history. |
 | Adopted core | Retain the original [adoption procedure and grants](database.md#platform-configuration). The platform CLI expects fresh lineage. |
 
 For upgrades, changes to configuration, core, stores, grants and the `installed` checkpoint commit together. The runtime verification follows in a separate transaction. An interruption before commit rolls back the upgrade. A failure after commit leaves the checkpoint available for verification. If interrupted, check the target and migration state before retrying the same command. A plain upgrade without settings fails. A missing profile on a recorded migration, inconsistent activation or an unsupported version requires investigation. Keep traffic off the candidate. Never drop the configuration schema or reset the ledger to force a new import.

@@ -27,6 +27,8 @@ export const guidance = {
   drifted:
     "Hold traffic and reconcile installation history and saved settings with a verified backup.",
   incompatible: "Hold traffic and verify the application version and database compatibility.",
+  claim:
+    "Keep traffic paused. Authorize the initial owner from the operator shell and complete GitHub sign-in.",
   owner: "Verify active owner access through the trusted operator before serving traffic.",
   ready: "Installation checks passed. Verify sign-in and public pages before serving traffic.",
 } as const;
@@ -85,8 +87,10 @@ export async function inspectStorage(
   const schema = layout.rows[0];
   if (schema?.empty === true) return "empty";
   // During final verification the locked operator has checked the pending checkpoint.
+  let claiming = false;
   if (schema?.managed === true || expected) {
-    const state = await installationState(tx, expected);
+    const state = await installationState(tx, expected, verifying);
+    claiming = state === "claim";
     if (state === "target" || state === "partial") return state;
     if (state === "installed" && !verifying) return "partial";
   }
@@ -108,6 +112,7 @@ export async function inspectStorage(
   const binding = await tx.query(
     `SELECT a.snapshot->'schemaVersion' AS version,
         a.snapshot->>'primaryLocationId'=initial.snapshot->>'primaryLocationId' AS original,
+        EXISTS (SELECT FROM public.manager_accounts) AS populated,
         EXISTS (SELECT FROM public.manager_accounts WHERE active AND role='owner') AS owned
      FROM culina_config.business_settings b
      JOIN culina_config.configuration_audit a ON a.revision=b.revision
@@ -122,6 +127,7 @@ export async function inspectStorage(
   // Both platform installers keep every store, including those behind disabled screens.
   await checkInstallation(tx, { ...plan, modules: ["overview", ...moduleStores(modules)] });
   if (!(await runtimeAccess(tx, { managed: schema.managed === true }))) return "permissions";
+  if (claiming) return saved.populated === false ? "claim" : "drifted";
   return saved.owned === true ? "ready" : "owner";
 }
 

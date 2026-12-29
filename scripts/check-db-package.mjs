@@ -112,6 +112,15 @@ try {
   );
   const { checkInstallation, InstallationError } = await import(pathToFileURL(startup).href);
   const config = { schema: "operations", locationId: "prep", modules: ["overview", "production"] };
+  await assert.rejects(
+    provision(db, {
+      ownerGithubId: "42",
+      locationName: "Prep",
+      locationId: "prep",
+      deferOwner: "yes",
+    }),
+    /Invalid bootstrap settings/,
+  );
   await provision(db, { ownerGithubId: "42", locationName: "Prep", locationId: "prep" });
   await initializeModules(db, config);
   await checkInstallation(db, config);

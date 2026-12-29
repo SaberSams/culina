@@ -34,7 +34,7 @@ export function onSession(tx: Session): Database {
 }
 
 /** Also usable after a host-specific adoption has verified its own core and grants. */
-export async function migrateConfiguration(tx: Session, setup: Setup) {
+export async function migrateConfiguration(tx: Session, setup: Setup, deferOwner = false) {
   const applied = await migrateApplication(onSession(tx), {
     schema: "culina_config",
     lockKey: [1129663561, 28],
@@ -55,6 +55,7 @@ export async function migrateConfiguration(tx: Session, setup: Setup) {
   if (setup.kind === "init") {
     await provision(onSession(tx), {
       ownerGithubId: setup.ownerGithubId,
+      deferOwner,
       locationId,
       locationName: settings.locations.find((location) => location.id === locationId)!.name,
     });

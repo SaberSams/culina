@@ -91,18 +91,24 @@ function cookie(response, name) {
   assert.ok(value, "Missing cookie " + name);
   return value.split(";")[0];
 }
-function expectReadiness(env, state) {
+function expectReadiness(env, state, claimOnly = false) {
   const result = spawnSync(
     process.execPath,
-    ["--no-warnings", "--experimental-strip-types", "scripts/readiness.ts"],
+    [
+      "--no-warnings",
+      "--experimental-strip-types",
+      "scripts/readiness.ts",
+      ...(claimOnly ? ["--claim"] : []),
+    ],
     { cwd: app, env, encoding: "utf8", timeout: 30000 },
   );
   assert.ifError(result.error);
   const output = (result.stdout + result.stderr).trim();
   const actual = /^Culina readiness \[([a-z]+)\] [^\r\n]+$/.exec(output)?.[1];
   assert.equal(actual, state, `Expected readiness [${state}], got [${actual ?? "invalid output"}]`);
-  assert.equal(result.status, state === "ready" ? 0 : 1);
-  assert.equal(state === "ready" ? result.stderr : result.stdout, "");
+  const allowed = state === (claimOnly ? "claim" : "ready");
+  assert.equal(result.status, allowed ? 0 : 1);
+  assert.equal(allowed ? result.stderr : result.stdout, "");
   const url = new URL(env.DATABASE_URL);
   for (const privateValue of [
     env.SESSION_KEY,
@@ -270,7 +276,11 @@ async function rehearseSetup(op, operator, runtime, env, runtimeEnv) {
   assert.equal(await stage(), "installed");
   interrupt("ready");
   assert.equal(await stage(), "ready");
-  expectReadiness(runtimeEnv, "ready");
+  expectReadiness(runtimeEnv, "claim");
+  expectReadiness(runtimeEnv, "claim", true);
+  rejectSetup(env, "upgrade");
+  rejectSetup(wrong, "authorize-owner");
+  rejectSetup({ ...env, OWNER_GITHUB_ID: "98765" }, "authorize-owner");
   expectReadiness(
     { ...runtimeEnv, CULINA_INSTALLATION_ID: wrong.CULINA_INSTALLATION_ID },
     "target",
@@ -281,18 +291,17 @@ async function rehearseSetup(op, operator, runtime, env, runtimeEnv) {
     await assert.rejects(reader.query("UPDATE culina_setup.installation SET stage='core'"), {
       code: "42501",
     });
+    await assert.rejects(reader.query("SELECT * FROM culina_setup.owner_claims"), {
+      code: "42501",
+    });
+    await assert.rejects(reader.query("UPDATE culina_setup.installation SET claim_id=NULL"), {
+      code: "42501",
+    });
     await assert.rejects(reader.query("SELECT initial_owner FROM culina_setup.installation"), {
       code: "42501",
     });
   } finally {
     await reader.end();
-  }
-  await op.query("UPDATE manager_accounts SET active=false WHERE role='owner'");
-  try {
-    rejectSetup(env, "init");
-    assert.equal((await op.query("SELECT 1 FROM manager_accounts WHERE active")).rowCount, 0);
-  } finally {
-    await op.query("UPDATE manager_accounts SET active=true WHERE role='owner'");
   }
   await op.query(
     "INSERT INTO culina_setup.schema_migrations(version,name,checksum) VALUES ('999','future','synthetic')",
@@ -303,15 +312,112 @@ async function rehearseSetup(op, operator, runtime, env, runtimeEnv) {
     await op.query("DELETE FROM culina_setup.schema_migrations WHERE version='999'");
   }
   assert.equal(await stage(), "ready");
+  assert.equal((await op.query("SELECT 1 FROM manager_accounts")).rowCount, 0);
   for (const relation of [
     "culina_setup.installation",
-    "manager_accounts",
     "culina_config.configuration_audit",
     "culina_stock_location",
   ])
     assert.equal((await op.query("SELECT 1 FROM " + relation)).rowCount, 1);
   console.log(
     "Setup resumed after each commit. Concurrent retries, failed commit, target, grants and owner checks passed.",
+  );
+}
+
+async function verifyClaim(op, env, runtimeEnv, { get, beginLogin, login, denied }) {
+  const issue = () => run(["run", "db:authorize-owner"], env);
+  const refused = (response) => denied(response, "membership", /no active membership/);
+  const empty = async () => {
+    assert.equal((await op.query("SELECT 1 FROM manager_accounts")).rowCount, 0);
+    assert.equal(
+      (await op.query("SELECT 1 FROM culina_setup.owner_claims WHERE consumed_at IS NOT NULL"))
+        .rowCount,
+      0,
+    );
+  };
+  const page = await get("/");
+  assert.ok(!(await page.text()).includes(env.BUSINESS_NAME));
+  await refused(await login("owner-code"));
+  const tooEarly = await beginLogin();
+  issue();
+  await refused(await tooEarly("owner-code"));
+  await refused(await login("outsider-code"));
+  await denied(await login("owner-code", true), "oauth", /GitHub sign-in did not finish/);
+  const superseded = await beginLogin();
+  issue();
+  await refused(await superseded("owner-code"));
+  const expired = await beginLogin();
+  await op.query(`UPDATE culina_setup.owner_claims SET issued_at=clock_timestamp()-interval '20 minutes',
+    expires_at=clock_timestamp()-interval '1 minute' WHERE revoked_at IS NULL`);
+  await refused(await expired("owner-code"));
+  await empty();
+  issue();
+  const reader = new Client({ connectionString: runtimeEnv.DATABASE_URL });
+  await reader.connect();
+  try {
+    const claim = (await reader.query("SELECT claim_id FROM culina_setup.installation")).rows[0]
+      .claim_id;
+    const other = await reader.query("SELECT culina_setup.accept_owner($1,$2,$3) AS accepted", [
+      randomUUID(),
+      claim,
+      env.OWNER_GITHUB_ID,
+    ]);
+    assert.deepEqual(other.rows, [{ accepted: false }]);
+  } finally {
+    await reader.end();
+  }
+  // A conflicting account that appeared after issuance must survive untouched.
+  await op.query("INSERT INTO manager_accounts(github_id,role,active) VALUES($1,'manager',false)", [
+    env.OWNER_GITHUB_ID,
+  ]);
+  try {
+    await refused(await login("owner-code"));
+    rejectSetup(env, "authorize-owner");
+    assert.deepEqual((await op.query("SELECT role,active FROM manager_accounts")).rows, [
+      { role: "manager", active: false },
+    ]);
+  } finally {
+    await op.query("DELETE FROM manager_accounts WHERE github_id=$1 AND NOT active", [
+      env.OWNER_GITHUB_ID,
+    ]);
+  }
+  await empty();
+  run(["run", "db:init"], env);
+  const finish = await beginLogin();
+  const competing = await beginLogin();
+  const attempts = await Promise.all([finish("owner-code"), competing("owner-code")]);
+  const wins = attempts.filter((r) => r.headers.get("location") === env.APP_ORIGIN + "/admin");
+  assert.equal(wins.length, 1);
+  cookie(wins[0], "culina-session");
+  await refused(attempts.find((r) => r !== wins[0]));
+  await refused(await finish("owner-code"));
+  await refused(await competing("owner-code"));
+  assert.deepEqual((await op.query("SELECT github_id,role,active FROM manager_accounts")).rows, [
+    { github_id: env.OWNER_GITHUB_ID, role: "owner", active: true },
+  ]);
+  assert.deepEqual(
+    (
+      await op.query(
+        `SELECT count(revoked_at)::int AS revoked, count(consumed_at)::int AS consumed,
+      bool_and(issued_by=current_user AND subject=$1) AS audited FROM culina_setup.owner_claims`,
+        [env.OWNER_GITHUB_ID],
+      )
+    ).rows,
+    [{ revoked: 2, consumed: 1, audited: true }],
+  );
+  expectReadiness(runtimeEnv, "ready", true);
+  await op.query("UPDATE manager_accounts SET active=false WHERE role='owner'");
+  try {
+    rejectSetup(env, "init");
+    rejectSetup(env, "authorize-owner");
+    await refused(await login("owner-code"));
+    await refused(await finish("owner-code"));
+    assert.equal((await op.query("SELECT 1 FROM manager_accounts WHERE active")).rowCount, 0);
+  } finally {
+    await op.query("UPDATE manager_accounts SET active=true WHERE role='owner'");
+  }
+  console.log(
+    "First owner verified. Rotation, expiry, wrong identities and targets, concurrency, replay and disabled membership passed.",
   );
 }
 
@@ -351,12 +457,84 @@ async function setup(profile, index) {
   const runtimeEnv = { ...env };
   delete runtimeEnv.MIGRATION_DATABASE_URL;
   delete runtimeEnv.OWNER_GITHUB_ID;
+  // The host must ignore stale preferences even when it starts before the operator finishes.
+  const stale = { BUSINESS_NAME: "Ignored legacy name", STOCK_LOCATION: "other" };
+  // Only the test provider sees this fixture identity.
+  const child = spawn(
+    process.execPath,
+    [
+      "--import",
+      resolve("tests/fixtures/starter-provider.mjs"),
+      createRequire(join(app, "package.json")).resolve("next/dist/bin/next"),
+      "start",
+      "--hostname",
+      "127.0.0.1",
+      "--port",
+      new URL(env.APP_ORIGIN).port,
+    ],
+    {
+      cwd: app,
+      env: { ...runtimeEnv, ...stale, CULINA_TEST_OWNER: profile.owner },
+      stdio: "inherit",
+    },
+  );
+  children.push(child);
+  const get = (path, session = "") =>
+    fetch(env.APP_ORIGIN + path, {
+      headers: session ? { cookie: session } : {},
+      redirect: "manual",
+    });
+  let ready = false;
+  for (let i = 0; i < 80; i++) {
+    try {
+      assert.equal((await get("/admin/sign-in")).status, 200);
+      ready = true;
+      break;
+    } catch {
+      if (child.exitCode !== null) break;
+      await delay(250);
+    }
+  }
+  assert.ok(ready, "Starter did not start");
+  async function beginLogin() {
+    const begin = await get("/auth/login");
+    const stateCookie = cookie(begin, "culina-state");
+    assert.match(begin.headers.getSetCookie()[0], /HttpOnly/i);
+    assert.match(begin.headers.getSetCookie()[0], /SameSite=lax/i);
+    const query = new URL(begin.headers.get("location")).searchParams;
+    assert.ok(!query.has("claim") && !query.has("owner"));
+    const state = query.get("state");
+    assert.equal(query.get("code_challenge_method"), "S256");
+    const challenge = query.get("code_challenge");
+    assert.match(challenge, /^[A-Za-z0-9_-]{43}$/);
+    return (code, wrongState = false) =>
+      get(
+        "/auth/callback?" +
+          new URLSearchParams({
+            code: code + "." + challenge,
+            state: wrongState ? "wrong" : state,
+          }),
+        stateCookie,
+      );
+  }
+  async function login(code, wrongState = false) {
+    return (await beginLogin())(code, wrongState);
+  }
+  async function denied(response, reason, message) {
+    const path = "/admin/sign-in?denied=1&reason=" + reason;
+    assert.equal(response.headers.get("location"), env.APP_ORIGIN + path);
+    assert.equal(response.status, 303);
+    assert.match(response.headers.getSetCookie().join(";"), /culina-state=;.*Max-Age=0/i);
+    assert.ok(!response.headers.getSetCookie().some((raw) => raw.startsWith("culina-session=")));
+    assert.match(await (await get(path)).text(), message);
+  }
   expectReadiness(runtimeEnv, "empty");
   await op.connect();
   try {
     if (index === 0) {
       await rehearseSetup(op, operator, runtime, env, runtimeEnv);
       run(["run", "db:init"], env);
+      await verifyClaim(op, env, runtimeEnv, { get, beginLogin, login, denied });
       await verifyReadiness(op, runtime, runtimeEnv);
     } else {
       // Rehearse the upgrade from the previous environment-only platform.
@@ -391,6 +569,7 @@ async function setup(profile, index) {
         { name: "Historical location" },
       ]);
     }
+    rejectSetup(env, "authorize-owner");
     const res = await op.query(
       "SELECT has_column_privilege($1,'manager_accounts','role','UPDATE') AS role_write, has_column_privilege($1,'manager_accounts','created_at','UPDATE') AS lock_column, has_table_privilege($1,'culina_schema_migrations','INSERT') AS ledger_write, has_schema_privilege($1,'public','CREATE') AS schema_create",
       [runtime],
@@ -402,13 +581,11 @@ async function setup(profile, index) {
     await op.end();
   }
   // Neither an explicit retry nor a runtime environment can replace the saved profile.
-  env.BUSINESS_NAME = "Ignored legacy name";
-  env.STOCK_LOCATION = "other";
+  Object.assign(env, stale);
   rejectSetup({ ...env, CULINA_INSTALLATION_ID: randomUUID() }, "upgrade");
   run(["run", "db:upgrade", "--", "--import-settings"], env);
   run(["run", "db:upgrade"], env);
-  runtimeEnv.BUSINESS_NAME = env.BUSINESS_NAME;
-  runtimeEnv.STOCK_LOCATION = env.STOCK_LOCATION;
+  Object.assign(runtimeEnv, stale);
   run(["run", "check:startup"], runtimeEnv);
   run(["run", "db:sample"], { ...env, ALLOW_SYNTHETIC_SEED: "yes" });
   assert.throws(() => run(["run", "db:sample"], { ...env, ALLOW_SYNTHETIC_SEED: "yes" }));
@@ -423,66 +600,10 @@ async function setup(profile, index) {
     ],
     { cwd: app, env: runtimeEnv, stdio: "inherit", timeout: 30000 },
   );
-  // Only the test provider sees this fixture identity.
-  const child = spawn(
-    process.execPath,
-    [
-      "--import",
-      resolve("tests/fixtures/starter-provider.mjs"),
-      createRequire(join(app, "package.json")).resolve("next/dist/bin/next"),
-      "start",
-      "--hostname",
-      "127.0.0.1",
-      "--port",
-      new URL(env.APP_ORIGIN).port,
-    ],
-    { cwd: app, env: { ...runtimeEnv, CULINA_TEST_OWNER: profile.owner }, stdio: "inherit" },
-  );
-  children.push(child);
-  const get = (path, session = "") =>
-    fetch(env.APP_ORIGIN + path, {
-      headers: session ? { cookie: session } : {},
-      redirect: "manual",
-    });
-  let ready = false;
-  for (let i = 0; i < 80; i++) {
-    try {
-      assert.equal((await get("/")).status, 200);
-      ready = true;
-      break;
-    } catch {
-      if (child.exitCode !== null) break;
-      await delay(250);
-    }
-  }
-  assert.ok(ready, "Starter did not start");
-  async function login(code, wrongState = false) {
-    const begin = await get("/auth/login");
-    const stateCookie = cookie(begin, "culina-state");
-    assert.match(begin.headers.getSetCookie()[0], /HttpOnly/i);
-    assert.match(begin.headers.getSetCookie()[0], /SameSite=lax/i);
-    const query = new URL(begin.headers.get("location")).searchParams;
-    const state = query.get("state");
-    assert.equal(query.get("code_challenge_method"), "S256");
-    const challenge = query.get("code_challenge");
-    assert.match(challenge, /^[A-Za-z0-9_-]{43}$/);
-    return get(
-      "/auth/callback?" +
-        new URLSearchParams({ code: code + "." + challenge, state: wrongState ? "wrong" : state }),
-      stateCookie,
-    );
-  }
+  assert.equal((await get("/")).status, 200);
   const unauthenticated = await get("/admin/overview");
   assert.equal(unauthenticated.status, 404);
   assert.equal((await get("/admin")).headers.get("location"), "/admin/sign-in");
-  async function denied(response, reason, message) {
-    const path = "/admin/sign-in?denied=1&reason=" + reason;
-    assert.equal(response.headers.get("location"), env.APP_ORIGIN + path);
-    assert.equal(response.status, 303);
-    assert.match(response.headers.getSetCookie().join(";"), /culina-state=;.*Max-Age=0/i);
-    assert.ok(!response.headers.getSetCookie().some((raw) => raw.startsWith("culina-session=")));
-    assert.match(await (await get(path)).text(), message);
-  }
   await denied(await login("owner-code", true), "oauth", /GitHub sign-in did not finish/);
   await denied(await login("outsider-code"), "membership", /no active membership/);
   const permissions = new Client({ connectionString: env.MIGRATION_DATABASE_URL });

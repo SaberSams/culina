@@ -13,6 +13,8 @@
     "start": "npm run check:startup && next start",
     "typecheck": "tsc --noEmit",
     "db:init": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/database.ts init",
+    "db:authorize-owner": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/database.ts authorize-owner",
+    "start:claim": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/readiness.ts --claim && next start",
     "db:upgrade": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/database.ts upgrade",
     "db:sample": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/database.ts sample",
     "check:startup": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/readiness.ts"
