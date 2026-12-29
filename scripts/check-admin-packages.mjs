@@ -48,6 +48,7 @@ try {
         "controls",
         "count-client",
         "editor",
+        "editor-focus",
         "forms",
         "inventory-client",
         "module-actions",
