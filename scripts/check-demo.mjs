@@ -31,6 +31,8 @@ try {
     for (const route of [
       "/admin",
       "/admin/overview",
+      "/admin/setup",
+      "/admin/setup/save",
       "/auth/login",
       "/auth/callback",
       "/menu",

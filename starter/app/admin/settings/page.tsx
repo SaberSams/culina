@@ -129,6 +129,7 @@ export default async function Settings({
         </p>
         <nav aria-label="Settings sections">
           <a href="#profile">Business</a>
+          <a href="/admin/setup">Guided setup</a>
           <a href="/admin/settings/website">Website content</a>
           {s.enabledModules.includes("catalog") && (
             <a href="/admin/settings/pages">Menu and schedule</a>

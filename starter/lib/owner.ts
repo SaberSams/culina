@@ -1,6 +1,8 @@
 import { draftFields, draftLimit, websiteChange } from "./website.ts";
 import { changePages, pageAction, pageFields } from "./public-pages.ts";
 import { isStorefrontPreset } from "./public-theme.ts";
+import { setupChange, type SetupStep } from "./onboarding.ts";
+import { installationId } from "./installation.ts";
 import { prepareImage, type ImageEdit } from "./brand-images.ts";
 import { createHmac } from "node:crypto";
 import { resolvePrincipal, type Identity, type Lookup } from "@sabersams/culina-auth";
@@ -34,8 +36,40 @@ export async function ownerContext(context: Context) {
     createHmac("sha256", key)
       .update(JSON.stringify(["owner-form", origin, actor.actorId, kind, revision, target]))
       .digest("hex");
+  const setupProof = (step: SetupStep, revision: number) =>
+    sign("setup-" + step, revision, installationId());
   return {
     sign,
+    setupProof,
+    async advanceSetup(form: FormData) {
+      const current = await db.transaction(readConfiguration);
+      const { revision, settings } = current;
+      const step = current.onboarding ?? "business";
+      if (step === "complete" || form.get("revision") !== String(revision)) return "conflict";
+      if (form.get("proof") !== setupProof(step, revision)) return "denied";
+      let input;
+      try {
+        input = setupChange(settings, step, form);
+      } catch {
+        return "invalid";
+      }
+      try {
+        const result = await editConfiguration(
+          {
+            db,
+            verifySession: async () => verified,
+            invalidate,
+            onboarding: step,
+          },
+          revision,
+          input,
+        );
+        return result.refreshed ? "saved" : "refresh";
+      } catch (error) {
+        if (error instanceof ConfigurationConflict) return "conflict";
+        throw error;
+      }
+    },
     async read() {
       return db.transaction(async (tx) => {
         const current = await readConfiguration(tx);

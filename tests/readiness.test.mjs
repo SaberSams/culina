@@ -114,7 +114,7 @@ test("a prefix, altered history, future settings and conflicting installation st
   const check = async (...rows) => (await probe(identity, installed, ...rows))[0];
   assert.equal(await check(history.slice(0, 1)), "partial");
   assert.equal(await check([{ ...history[0], checksum: "wrong" }]), "drifted");
-  assert.equal(await check([...history, { version: "004" }]), "incompatible");
+  assert.equal(await check([...history, { version: "999" }]), "incompatible");
   assert.equal(await check(history, { ...binding, version: 2 }), "incompatible");
   assert.equal(await check(history, { ...binding, original: false }), "target");
   assert.equal(await check(history, binding, []), "drifted");

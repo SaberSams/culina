@@ -40,6 +40,12 @@ After the shared build run `node --test tests/readiness.test.mjs tests/installat
 
 Both [PostgreSQL host checks](../scripts/check-starter.mjs) exercise the [startup command](platform.md#check-installation-readiness) on an empty target, a partially installed core, a fresh install and a legacy upgrade. The fresh fixture defaults the runtime login to read-only, simulates an unavailable endpoint, changes grants, activation, history and owner availability with the operator and restores each change. Check exit status, output stream, redaction and recovery to `ready`. The fixture changes belong only on the disposable service.
 
+## Guided owner setup
+
+Run `node --test tests/onboarding.test.mjs` after the workspace build. Check the upgrade from configuration 003, interrupted refresh, failed insert, rejected replay, suspension, wrong installation, stale tabs and independent settings edits. The [host rehearsal](../scripts/check-onboarding.mjs) runs in both persistent application checks. It opens each step in a second owner session, races two saves and verifies that another installation stays unchanged. Confirm signed-out visitors, other roles and disabled accounts receive no settings or form.
+
+With Chromium, check the business, theme and module screens at 320, 390, 640, 820 and 1280 CSS pixels. Verify the accessibility tree, named fields, keyboard skip link, visible focus, arrow-key theme selection, 44-pixel targets, reduced motion and horizontal fit. Check a physical touch device and spoken feedback separately.
+
 ## Persistent application checks
 
 Use a clean, disposable checkout without local environment files. After the root installation and shared build, point `CULINA_CI_PORT` only at the disposable loopback PostgreSQL service described above. The script creates synthetic roles and databases and drops its own test databases afterward. Never supply real credentials.
