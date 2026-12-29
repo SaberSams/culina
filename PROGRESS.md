@@ -4,7 +4,11 @@
 
 Record meaningful changes in UTC. Use a revision or issue link when work spans sessions.
 
-## Guided setup in progress
+## Provider validation
+
+2026-12-29 18:16 UTC · [Phase 30.5](https://github.com/SaberSams/culina/issues/24) follows [PR 59](https://github.com/SaberSams/culina/pull/59) and [PR 60](https://github.com/SaberSams/culina/pull/60). Both merged and [dev verification](https://github.com/SaberSams/culina/actions/runs/52581419511) passed at `34e610a`. Local npm returned HTTP 403. Forty focused tests passed with cached tools, including five offline provider tests. Formatting and 86 relative links passed. CI must cover the OAuth bundle test because the local server-only dependency was unavailable. The documented grants passed core setup and runtime privilege checks on disposable PGlite. Verify both hosts, denied consent, the demo and PostgreSQL 17 in CI. [Provider checks](docs/vercel-neon.md#capacity-and-remaining-verification) still require a disposable hosted rehearsal.
+
+## Guided setup
 
 2026-12-29 17:35 UTC · [Phase 30.4](https://github.com/SaberSams/culina/issues/23) uses existing owner controls. [PR 59 checks](https://github.com/SaberSams/culina/actions/runs/52506995647) passed. Local npm returned HTTP 403. Twenty focused tests passed with local tools, including the PGlite upgrade and rollback checks. An isolated copy with both changes passed 22 focused tests and a synthetic claim through wizard completion. The [first run](https://github.com/SaberSams/culina/actions/runs/52576599094) caught two obsolete upgrade fixtures. Both now create their original configuration versions and pass locally. Recheck both hosts and verify integration when the owner change reaches `dev`.
 

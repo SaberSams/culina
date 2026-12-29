@@ -11,7 +11,23 @@ export function installationId() {
 }
 
 export function endpoint(url: string) {
+  // Invalid URL exceptions may contain the input, including credentials.
+  if (!URL.canParse(url)) throw Error("Invalid PostgreSQL connection");
   const parsed = new URL(url);
+  if (
+    !["postgres:", "postgresql:"].includes(parsed.protocol) ||
+    !parsed.username ||
+    !parsed.password ||
+    !parsed.hostname ||
+    parsed.pathname.length < 2 ||
+    parsed.hash
+  )
+    throw Error("Invalid PostgreSQL connection");
+  if (
+    !["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname) &&
+    parsed.searchParams.get("sslmode") !== "verify-full"
+  )
+    throw Error("Remote connections require sslmode=verify-full");
   // Do not let driver parameters override a reviewed endpoint, login or TLS policy.
   for (const key of parsed.searchParams.keys()) {
     if (

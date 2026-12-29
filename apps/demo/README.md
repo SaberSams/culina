@@ -19,6 +19,8 @@ npm run start --workspace apps/demo
 
 For development, run `npm run build` followed by `npm run dev --workspace apps/demo`. Rebuild shared packages after editing them. To smoke test a production build, stop the local server, set `CULINA_CHROME` to a Chromium executable and run `node scripts/check-demo.mjs`. The check uses loopback port 36427.
 
+For [Vercel previews](../../docs/vercel-neon.md#keep-previews-synthetic), use this sandbox without persistent settings. The hosted build rejects connected mode outside Production and rejects known installation credentials in sandbox mode. Check scopes and integrations before building. A build failure cannot undo credential exposure.
+
 ## Optional persistent dashboard
 
 Use this only for a dedicated synthetic installation. The sandbox remains separate at `/`. The connected build also exposes the real starter routes at `/admin`, `/menu` and `/schedule`. Public menu and schedule records are visible to visitors after approval. Owner access requires GitHub OAuth and an active provisioned account.
