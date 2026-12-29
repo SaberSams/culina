@@ -804,6 +804,15 @@ async function checkThemes(item, other, post, profile) {
   const presets = ["food-truck", "bakery", "restaurant", "cafe", "market-vendor"];
   const url = item.env.APP_ORIGIN;
   const home = "Draft for " + profile.name;
+  // Preserve the other installation's saved choice across every preview and save.
+  const otherTheme = async () => {
+    const response = await other.get("/");
+    assert.equal(response.status, 200);
+    const id = (await response.text()).match(/data-preset="([a-z-]+)"/)?.[1];
+    assert.ok(id && ["classic", ...presets].includes(id));
+    return id;
+  };
+  const prior = await otherTheme();
   const settings = await (await item.get("/admin/settings", item.session)).text();
   for (const id of presets) assert.ok(settings.includes('href="' + path + id + '"'));
   for (const session of ["", other.session])
@@ -904,7 +913,7 @@ async function checkThemes(item, other, post, profile) {
       );
       assert.ok(!html.includes("Private theme preview"));
     }
-    assert.ok((await (await other.get("/")).text()).includes('data-preset="classic"'));
+    assert.equal(await otherTheme(), prior);
   }
   console.log(
     "Verified five theme previews, signed switches, preserved branding, isolated public pages and Classic reset.",

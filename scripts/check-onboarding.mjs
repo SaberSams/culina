@@ -144,6 +144,8 @@ export async function checkOnboarding(item, other) {
       done.includes("Open dashboard"),
   );
   assert.ok(!done.includes('name="proof"'));
+  assert.ok((await (await item.get("/")).text()).includes('data-preset="market-vendor"'));
+  assert.ok((await (await other.get("/")).text()).includes('data-preset="classic"'));
   assert.equal((await item.get("/admin/overview", item.session)).status, 200);
   assert.ok((await (await other.get(path, other.session)).text()).includes('data-step="business"'));
   console.log(
