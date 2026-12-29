@@ -1,0 +1,64 @@
+/** Public presentation only. Names select reviewed code, never URLs or import paths. */
+export type PublicTheme = Readonly<{
+  tokens: Readonly<{
+    accent: string;
+    paper: "cream" | "white";
+    heading: "system" | "serif";
+  }>;
+  slots: Readonly<{
+    hero: "classic" | "centered";
+    listings: "grid" | "stack";
+  }>;
+}>;
+
+export type ThemeOptions = { readonly [K in keyof PublicTheme]?: Partial<PublicTheme[K]> };
+
+export const defaultTheme: PublicTheme = Object.freeze({
+  tokens: Object.freeze({ accent: "#146452", paper: "cream", heading: "system" }),
+  slots: Object.freeze({ hero: "classic", listings: "grid" }),
+});
+
+function fields(input: unknown, keys: readonly string[]): Record<string, unknown> | null {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    ![Object.prototype, null].includes(Object.getPrototypeOf(input))
+  )
+    return null;
+  const values: Record<string, unknown> = Object.create(null);
+  for (const key of Reflect.ownKeys(input)) {
+    if (typeof key !== "string" || !keys.includes(key)) return null;
+    const field = Object.getOwnPropertyDescriptor(input, key);
+    if (!field?.enumerable || !("value" in field) || field.value === undefined) return null;
+    values[key] = field.value;
+  }
+  return values;
+}
+
+/** Missing fields inherit defaults. Reject the entire customization on invalid input. */
+export function resolvePublicTheme(input: unknown = defaultTheme): PublicTheme {
+  const root = fields(input, ["tokens", "slots"]);
+  if (!root) return defaultTheme;
+  const tokens = fields(
+    root.tokens === undefined ? {} : root.tokens,
+    Object.keys(defaultTheme.tokens),
+  );
+  const slots = fields(root.slots === undefined ? {} : root.slots, Object.keys(defaultTheme.slots));
+  if (!tokens || !slots) return defaultTheme;
+  const { accent, paper, heading } = { ...defaultTheme.tokens, ...tokens };
+  const { hero, listings } = { ...defaultTheme.slots, ...slots };
+  if (
+    typeof accent !== "string" ||
+    !/^#[a-f0-9]{6}$/i.test(accent) ||
+    (paper !== "cream" && paper !== "white") ||
+    (heading !== "system" && heading !== "serif") ||
+    (hero !== "classic" && hero !== "centered") ||
+    (listings !== "grid" && listings !== "stack")
+  )
+    return defaultTheme;
+  return Object.freeze({
+    tokens: Object.freeze({ accent: accent.toLowerCase(), paper, heading }),
+    slots: Object.freeze({ hero, listings }),
+  });
+}

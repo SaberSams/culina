@@ -100,3 +100,17 @@
   outline: 3px solid currentColor;
   outline-offset: 2px;
 }
+
+.storefront[data-paper="white"] {
+  background: #fff;
+}
+.storefront[data-heading="serif"] :is(h1, h2, .store-brand) {
+  font-family: Georgia, serif;
+}
+.store-hero[data-hero="centered"] {
+  margin-inline: auto;
+  text-align: center;
+}
+.store-grid[data-layout="stack"] {
+  grid-template-columns: minmax(0, 1fr);
+}

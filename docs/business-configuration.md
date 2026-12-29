@@ -128,3 +128,5 @@ After the [access upgrade](database.md#owner-access-upgrade), open **Overview â†
 - Confirm module changes separately. Overview stays enabled. Production retains batch planning even with catalog and costing hidden. Hiding catalog removes public listings without withdrawing approvals.
 - Verify the numeric GitHub ID independently before granting access. Choose the target role and confirm. Promote another active owner before reducing your own access. Sessions use current membership on their next request.
 - Reload and compare after a conflict. The settings revision covers profile and modules together. The roster has its own revision. If refresh fails, verify the committed values before making another change.
+
+The [public theme contract](public-themes.md) describes how the storefront uses the saved accent, validates layout choices and renders approved fields.
