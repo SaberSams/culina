@@ -1,3 +1,4 @@
+import { assetPath, type Branding } from "./public-theme.ts";
 import {
   configurePresentation,
   type DashboardModule,
@@ -23,6 +24,7 @@ type Contact = Readonly<{ email?: string; phone?: string; address?: string }>;
 export type BusinessSettings = DashboardPresentation &
   Readonly<{
     schemaVersion: 1;
+    branding?: Branding;
     name: string;
     businessType: (typeof businessTypes)[number];
     currency: "USD";
@@ -140,6 +142,7 @@ export function parseBusinessSettings(input: unknown): BusinessSettings {
     "schemaVersion",
     "name",
     "businessType",
+    "branding",
     "currency",
     "category",
     "primaryLocationId",
@@ -179,6 +182,7 @@ export function parseBusinessSettings(input: unknown): BusinessSettings {
   });
   return Object.freeze<BusinessSettings>({
     ...presentation,
+    ...(data.branding === undefined ? {} : { branding: parseBranding(data.branding) }),
     schemaVersion: 1,
     name: text(data.name, 100),
     businessType: choice(businessType, businessTypes),
@@ -228,4 +232,26 @@ const upgrades = [upgradeZero] as const;
 export function upgradeBusinessSettings(input: unknown): BusinessSettings {
   for (const step of upgrades.slice(settingsVersion(input))) input = step(input);
   return parseBusinessSettings(input);
+}
+
+function parseBranding(input: unknown): Branding {
+  const { paper, heading, logo, hero } = record(input, ["paper", "heading", "logo", "hero"]);
+  function image(value: unknown) {
+    const { id, alt } = record(value, ["id", "alt"]);
+    const key = text(id, 36);
+    assetPath(key);
+    const description = text(alt, 160);
+    if (
+      !/[\p{L}\p{N}]/u.test(description) ||
+      /^(image|logo|photo|picture|untitled|.*\.(png|jpe?g|webp))$/i.test(description)
+    )
+      throw Error("Describe the image");
+    return Object.freeze({ id: key, alt: description });
+  }
+  return Object.freeze({
+    paper: choice(paper, ["cream", "white"] as const),
+    heading: choice(heading, ["system", "serif"] as const),
+    ...(logo === undefined ? {} : { logo: image(logo) }),
+    ...(hero === undefined ? {} : { hero: image(hero) }),
+  });
 }

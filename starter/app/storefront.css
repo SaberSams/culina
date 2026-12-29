@@ -114,3 +114,24 @@
 .store-grid[data-layout="stack"] {
   grid-template-columns: minmax(0, 1fr);
 }
+.store-brand {
+  min-width: 0;
+  max-width: 100%;
+  gap: 0.75rem;
+}
+.store-brand img {
+  flex: none;
+  object-fit: contain;
+}
+.store-feature {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: center;
+  gap: 2rem;
+}
+.store-feature img {
+  width: 100%;
+  max-height: 30rem;
+  object-fit: contain;
+  border-radius: 0.75rem;
+}

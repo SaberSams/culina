@@ -7,8 +7,9 @@ export default async function Home() {
     <Storefront
       pages={pages}
       name={config.name}
-      theme={{ tokens: { accent: config.accent } }}
-      view={{ kind: "home", description: config.description }}
+      theme={config.storefrontTheme}
+      logo={config.publicLogo}
+      view={{ kind: "home", description: config.description, hero: config.publicHero }}
     />
   );
 }

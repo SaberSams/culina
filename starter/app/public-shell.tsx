@@ -1,6 +1,12 @@
 import type { CSSProperties } from "react";
 import type { Listing } from "@sabersams/culina-catalog";
-import { resolvePublicTheme, type ThemeOptions, type PublicTheme } from "../lib/public-theme.ts";
+import {
+  assetPath,
+  type BrandImage,
+  resolvePublicTheme,
+  type ThemeOptions,
+  type PublicTheme,
+} from "../lib/public-theme.ts";
 
 type Pages = readonly ("home" | "menu" | "schedule")[];
 type ProductCard = Pick<Listing, "id" | "category" | "name" | "description" | "statements"> & {
@@ -17,7 +23,7 @@ type MarketCard = Readonly<{
   end: string;
 }>;
 export type PublicView =
-  | { kind: "home"; description: string }
+  | { kind: "home"; description: string; hero?: BrandImage }
   | { kind: "menu"; products: readonly ProductCard[] }
   | { kind: "schedule"; timeZone: string; markets: readonly MarketCard[] };
 
@@ -123,10 +129,11 @@ function Listings({
 
 export function Storefront({
   name,
+  logo,
   pages,
   view,
   theme,
-}: Identity & { view: PublicView; theme?: ThemeOptions }) {
+}: Identity & { logo?: BrandImage; view: PublicView; theme?: ThemeOptions }) {
   const { tokens, slots } = resolvePublicTheme(theme);
   const Hero = heroes[slots.hero];
   return (
@@ -138,6 +145,7 @@ export function Storefront({
     >
       <header className="store-nav">
         <a className="store-brand" href="/">
+          {logo && <img src={assetPath(logo.id)} alt={logo.alt} width={64} height={64} />}
           {name}
         </a>
         <nav aria-label="Storefront">
@@ -153,7 +161,10 @@ export function Storefront({
       </header>
       <main>
         {view.kind === "home" ? (
-          <Hero name={name} pages={pages} description={view.description} />
+          <div className={view.hero ? "store-feature" : undefined}>
+            <Hero name={name} pages={pages} description={view.description} />
+            {view.hero && <img src={assetPath(view.hero.id)} alt={view.hero.alt} />}
+          </div>
         ) : (
           <Listings view={view} layout={slots.listings} />
         )}

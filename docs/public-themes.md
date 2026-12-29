@@ -1,6 +1,6 @@
 # Public themes
 
-The [public shell](../starter/app/public-shell.tsx) renders a typed `PublicView` for home, menu or schedule. The standard host passes the installation's version 1 accent. Other options are code-level extension points. This change adds no saved fields, permissions or migrations.
+The [public shell](../starter/app/public-shell.tsx) renders a typed `PublicView` for home, menu or schedule. The host supplies the version 1 accent and optional branding choices. Hero and listing layouts remain code-level extension points.
 
 ## Choosing a presentation
 
@@ -36,3 +36,15 @@ The home view receives the public description. Product cards use display text, v
 3. Run `node --test tests/public-theme.test.mjs` after the workspace build. Check both business profiles, missing and invalid options, empty pages, long text and hidden navigation. Follow the [host verification guide](verification.md) for source and export checks.
 
 To roll back a customization, omit its overrides. To roll back the framework change, restore the prior host revision with its matching routes and shell. The version 1 profile and operational records remain compatible.
+
+## Owner branding
+
+After the [branding upgrade](database.md#public-brand-images), open **Overview → Business settings**. Choose a cream or white background and system or serif headings. Accent colors decorate the public site. Body text, buttons and focus outlines keep contrasting foregrounds. The sidebar color and static dashboard logo remain separate from public uploads.
+
+In **Branding**, select a logo for all public pages or a homepage image. Describe its meaning for someone who cannot see it. Check the image and description before confirming publication. Save one image at a time. To change the description, replace the image and enter the new text. Reload after a conflict. Removal retires the old URL but cannot recall downloaded copies.
+
+- Upload a static PNG or JPEG up to 2 MiB, 4096 pixels per side and 8 million pixels total. The [decoder](../starter/lib/brand-images.ts) checks type and file contents, applies orientation, limits the logo to 512 pixels and the homepage image to 1600 pixels on the longest edge, and writes metadata-free WebP. Descriptions require meaningful text up to 160 characters. The owner must verify accuracy.
+- Only a verified active owner can publish, replace or remove an image. The host checks the exact Origin and bounds the body before parsing. The server generates a fresh image ID and reads the installation from trusted configuration. Never submit a URL, storage path, HTML, CSS or font file.
+- Public responses use the current local image ID, a fixed WebP content type, no-store and nosniff. This route cannot load private recipe photos. Keep native platform dependencies available when installing the pinned Sharp version.
+
+Run `node --test tests/brand-images.test.mjs tests/configuration.test.mjs tests/public-theme.test.mjs tests/business-settings.test.mjs` after the workspace build. The source and exported host checks also exercise real multipart forms, cross-installation isolation, branded layouts and withdrawal.

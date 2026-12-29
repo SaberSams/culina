@@ -65,3 +65,31 @@
 .owner-settings #feedback[role="alert"] {
   background: #fff1d6;
 }
+.owner-settings .brand-editor {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding: 1rem;
+  background: white;
+  border: 1px solid #a7bdb4;
+  border-radius: 0.6rem;
+}
+.brand-editor img {
+  max-width: 100%;
+  max-height: 12rem;
+  object-fit: contain;
+}
+.brand-editor form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.brand-editor input[type="file"] {
+  overflow: hidden;
+}
+.brand-editor form + form {
+  border-top: 1px solid #a7bdb4;
+  padding-top: 0.5rem;
+}
+.brand-editor form + form button {
+  background: #812927;
+}
