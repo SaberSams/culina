@@ -4,6 +4,10 @@
 
 Record meaningful changes in UTC. Use a revision or issue link when work spans sessions.
 
+## Neon confirmation visibility
+
+2026-12-30 01:08 UTC · After [PR 64](https://github.com/SaberSams/culina/pull/64), a PowerShell transcript showed a URL at the ID prompt and cancellation without a visible summary. Print prompts on dedicated lines outside the line editor and hide every answer. Verify the target before typing yes. Test accidental URL entry, blank confirmation, cancellation and approval with synthetic inputs. Local registry access returned HTTP 403. Use CI for full checks and verify Windows Terminal separately.
+
 ## Neon prompt recovery
 
 2026-12-30 01:03 UTC · Follow-up to [PR 63](https://github.com/SaberSams/culina/pull/63) on `05b981b`. Reproduced a blank ID ending setup after a pasted newline. Keep one terminal session and retry invalid interactive input before confirmation. Three prompt tests passed on Node 24, plus a synthetic terminal rehearsal through cancellation with database dependencies stubbed. Local npm returned HTTP 403, so run the complete checks in CI. Windows Terminal still needs a manual check.
