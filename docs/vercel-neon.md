@@ -1,6 +1,8 @@
 # Rehearse a Vercel and Neon installation
 
-Start with a reviewed revision and synthetic data. Give each installation its own Vercel project, HTTPS origin, GitHub OAuth app, Neon database, logins, installation UUID and session key. Record the project, branch and compute IDs privately before granting access. Culina does not create cloud resources, request provider access, migrate during a build or switch traffic.
+Start with a reviewed revision and synthetic data. Give each installation its own Vercel project, HTTPS origin, GitHub OAuth app, Neon database, logins, installation UUID and session key. Record the project, branch and compute IDs privately before granting access. Culina does not create cloud projects, migrate during a build or switch traffic.
+
+For a full GitHub checkout, [managed installation](managed-installation.md) can keep the resource linked and configure Production through GitHub Actions. It requires provider access and an isolated Development connection. For an independent export or a local operator, follow the instructions below.
 
 ## Choose the source
 
@@ -73,11 +75,13 @@ The optional offline check reads the shell only. It compares the supplied settin
 
 ## Keep previews synthetic
 
+Both persistent projects use Vercel's [Ignored Build Step](https://vercel.com/docs/project-configuration/vercel-json#ignorecommand) to skip Git builds when `VERCEL_ENV=preview`. Vercel can show these deployments as canceled. The checked-in command overrides the dashboard's ignore command. Production still builds from whichever branch the project tracks. Missing environment metadata or a forced Preview build still fails preflight. For a browsable PR preview use the separate demo project.
+
 | Environment | Allowed settings |
 | --- | --- |
 | Persistent Vercel project, **Production only** | Restricted `DATABASE_URL`, `CULINA_INSTALLATION_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, independent `SESSION_KEY` and optionally `APP_ORIGIN`. If omitted, verify the production domain matches the reviewed origin. |
 | Operator shell only | Direct `MIGRATION_DATABASE_URL`, verified numeric `OWNER_GITHUB_ID` and initial business preferences. Keep seed controls off Vercel. |
-| Preview, Development and custom environments | No persistent installation variables. Use a separate [public sandbox](../apps/demo/README.md#deploy-the-public-sandbox) rooted at `apps/demo`, without `CULINA_DEMO_CONNECTED`, OAuth credentials or database integration. Confirm `/admin` and `/auth/login` return 404. |
+| Preview, Development and custom environments | No persistent app credentials. In managed mode reserve Development for the trusted resource connection and keep it out of app processes. Use a separate [public sandbox](../apps/demo/README.md#deploy-the-public-sandbox) rooted at `apps/demo`, without `CULINA_DEMO_CONNECTED`, OAuth credentials or database integration. Confirm `/admin` and `/auth/login` return 404. |
 
 Inspect project, team, branch and integration [variable scopes](https://vercel.com/docs/environment-variables) before any build. Redeploy after changes. The [production domain](https://vercel.com/docs/environment-variables/system-environment-variables) can appear in previews. The persistent build rejects those environments. Build checks cannot protect credentials already delivered to untrusted code. Remove unrelated credentials at their source. Inspect masked aliases without copying values into build logs.
 

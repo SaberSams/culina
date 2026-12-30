@@ -5,8 +5,8 @@ const env = process.env;
 
 // A database integration can inject a second login under a connection name or legacy alias.
 const runtimeKeys = ["DATABASE_URL", "GITHUB_CLIENT_SECRET", "SESSION_KEY"];
-const integrationKey =
-  /(^|_)(DATABASE_URL(_UNPOOLED)?|GITHUB_CLIENT_SECRET|SESSION_KEY|PGPASSWORD|POSTGRES_(PRISMA_URL|URL(_NON_POOLING|_NO_SSL)?|PASSWORD))$/;
+export const integrationKey =
+  /(^|_)(DATABASE_URL(_UNPOOLED)?|GITHUB_CLIENT_SECRET|SESSION_KEY|PGPASSWORD|POSTGRES_(PRISMA_URL|URL(_NON_POOLING|_NO_SSL)?|PASSWORD)|NEON_API_KEY|VERCEL_TOKEN)$/;
 function extraCredentials(sandbox) {
   return Object.keys(env).filter(
     (key) => (sandbox || !runtimeKeys.includes(key)) && integrationKey.test(key) && env[key],
@@ -26,6 +26,8 @@ export function requireSandbox() {
 
 // Vercel exposes the production domain in previews too. Never use it as proof of environment.
 export function requireProduction() {
+  if (env.VERCEL_ENV === "preview")
+    throw Error("The persistent app requires Production. Use apps/demo for a synthetic Preview.");
   if (
     env.VERCEL !== "1" ||
     env.VERCEL_ENV !== "production" ||

@@ -2,14 +2,14 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
-import { withDatabase, type Database } from "@sabersams/culina-db";
+import { withDatabase, type Database, type Session } from "@sabersams/culina-db";
 import { authorizeOwner, initializePlatform, setupTarget } from "./initialize.ts";
 import { neonDirect } from "../lib/neon.mjs";
 import { endpoint, installationId } from "../lib/installation.ts";
 
 // One pair per database, even when two operators start from different machines.
 // Never adopt another installation's roles or reset their passwords.
-function roleNames(database: string) {
+export function roleNames(database: string) {
   const suffix = createHash("sha256").update(database).digest("hex").slice(0, 16);
   return { runtime: "culina_runtime_" + suffix, operator: "culina_operator_" + suffix };
 }
@@ -98,7 +98,13 @@ export function exportRuntime(directory: string, plan: Plan) {
   writeFileSync(path, value, { flag: "wx", mode: 0o600 });
 }
 
-export async function prepareRoles(db: Database, admin: URL, plan: Plan, resume: boolean) {
+export async function prepareRoles(
+  db: Database,
+  admin: URL,
+  plan: Plan,
+  resume: boolean,
+  record?: (tx: Session) => Promise<void>,
+) {
   const { database, login } = endpoint(admin.href);
   const names = roleNames(database);
   const runtime = new URL(plan.DATABASE_URL);
@@ -118,7 +124,7 @@ export async function prepareRoles(db: Database, admin: URL, plan: Plan, resume:
     const { rows } = await tx.query(
       `SELECT current_database()::text=$1 AND current_user::text=$2 AND session_user=current_user AS bound,
         (SELECT count(*)::int FROM pg_roles WHERE rolname IN ($3,$4)) AS existing,
-        NOT EXISTS (SELECT FROM pg_namespace WHERE nspname IN ('operations','culina_config','culina_setup'))
+        NOT EXISTS (SELECT FROM pg_namespace WHERE nspname IN ('operations','culina_config','culina_setup','culina_managed'))
         AND NOT EXISTS (
           SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
           WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
@@ -160,6 +166,8 @@ export async function prepareRoles(db: Database, admin: URL, plan: Plan, resume:
         THEN RAISE EXCEPTION 'Incompatible database grants';
         END IF;
       END $roles$`);
+    // A managed installation must be recoverable even if the runner stops after COMMIT.
+    if (record) await record(tx);
   });
 }
 
