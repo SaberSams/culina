@@ -150,12 +150,14 @@ test("authorization needs a fresh matching Production deployment and the origina
     { createdAt: 3 },
     { state: "ERROR" },
     { target: "preview" },
+    { readySubstate: "STAGED" },
     { gitSource: { sha: "bad" } },
   ]) {
     const before = { ...s.release };
     Object.assign(s.release, bad);
     assert.equal(await s.run("authorize-owner"), false);
     assert.match(s.logs.at(-1), /deployment/);
+    for (const key of Object.keys(bad)) delete s.release[key];
     Object.assign(s.release, before);
   }
   assert.equal(await s.run("authorize-owner"), true);
@@ -225,7 +227,7 @@ test("reject unsafe Neon transport options and changed bindings before publishin
 
 test("workflow is dispatch-only, scoped and keeps provider keys out of Next and the demo", () => {
   const source = readFileSync(".github/workflows/managed-install.yml", "utf8");
-  assert.match(source, /on:\n  workflow_dispatch:/);
+  assert.ok(source.includes("on:\n  workflow_dispatch:"));
   assert.match(source, /environment: culina-production/);
   assert.doesNotMatch(source, /pull_request|push:|write:|upload-artifact/);
   assert.ok(source.indexOf("secrets.") > source.indexOf("npm run build"));

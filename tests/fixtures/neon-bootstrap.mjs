@@ -139,9 +139,16 @@ async function managedChecks() {
       "SELECT has_schema_privilege('culina_managed','USAGE') AS exposed, owner_pending, claim_id IS NOT NULL AS issued FROM culina_setup.installation",
     );
     assert.deepEqual(check.rows, [{ exposed: false, owner_pending: true, issued: true }]);
+    const { rows } = await appPool.query(
+      "SELECT culina_setup.accept_owner(id,claim_id,'101') AS accepted FROM culina_setup.installation",
+    );
+    assert.equal(rows[0].accepted, true);
   } finally {
     await appPool.end();
   }
+  await assert.rejects(run("authorize-owner"), /Initial authorization unavailable/);
+  await run("upgrade");
+  await run("install");
   console.log(
     "Managed setup passed with existing and fresh databases, interruptions, isolation and authorization.",
   );

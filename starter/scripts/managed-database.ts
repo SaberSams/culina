@@ -100,7 +100,13 @@ export async function managedDatabase(
       const bound = setupTarget(runtime.href, operator.href, expected);
       if (operation === "authorize-owner") await authorizeOwner(writer, reader, bound, owner);
       else if (operation === "upgrade")
-        await initializePlatform(writer, reader, bound, { kind: "upgrade" }, report);
+        await initializePlatform(
+          writer,
+          reader,
+          bound,
+          { kind: "upgrade", importSettings: false },
+          report,
+        );
       else
         await initializePlatform(
           writer,
