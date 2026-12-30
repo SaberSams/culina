@@ -4,19 +4,35 @@
 
 Report suspected vulnerabilities privately to the repository maintainer through a private GitHub security advisory, if enabled, or an existing private maintainer contact. Do not post credentials, customer data, exploit details or database dumps in public issues. Include the affected package/version, a minimal synthetic reproduction and expected impact. The maintainers have not committed to a response-time SLA.
 
-## Trust boundaries
+## Application and library boundaries
 
-Culina 0.1.0 is an embedded library, not an identity provider, API gateway or hosted multi-tenant service.
+Culina has a persistent [Next.js application](starter) and reusable libraries. The application supplies GitHub OAuth, encrypted host-bound session cookies, active membership lookup and origin checks through the [server adapter](docs/next-host.md). The public demo uses synthetic data. A different host must implement equivalent controls.
 
-| Boundary       | Culina provides                                                    | Integrator must provide                                                                                 |
+| Boundary       | Library provides                                                   | Host must provide                                                                                       |
 | -------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
 | Authentication | Identity normalization and principal lookup                        | Verified provider session, expiry/revocation and account linking                                        |
 | Authorization  | Role upper bounds and active-owner predicates on kitchen mutations | Authorize every server entry, including reads and photos; deny on missing identity or lookup failure    |
 | Isolation      | One dedicated database and one primary writable stock location     | Choose the connection using trusted server configuration; isolate database credentials per installation |
 | Publication    | Approval digest, evidence checks and public projection             | Trusted storage, human review, cache invalidation and withdrawal                                        |
-| Release        | Restricted registry and verified archive integrity                 | Least-privilege tokens, secure deployment and package access                                            |
+| Delivery       | Workspace contracts and optional archive checks                    | Trusted Git revision, locked install, compatible schema and isolated deployment secrets                 |
 
 The general auth library recognizes GitHub and Google subjects; kitchen persistence and the admin owner guard use GitHub-backed manager accounts. Google support in the auth library is **not** Google-backed kitchen provisioning.
+
+Keep the operator login, initial owner ID and seed controls outside the application environment. Do not commit local settings, use production databases for testing or trust a production domain variable as evidence of a production deployment. Give each installation its own restricted database role, OAuth registration, canonical origin and session key. The application uses PostgreSQL membership to establish access. Signing in alone cannot create an owner.
+
+[Linked Neon setup](docs/vercel-neon.md#use-the-linked-neon-database) is a local operator command. The administrator provisions new logins in an empty dedicated database. Protect the local profile, database logs and backups as secrets. Generated passwords are passed as bound values to transaction-local settings for dynamic role creation. Never enable parameter logging during setup. The host accepts a single matching set of restricted Neon credentials. A provider assigning its database owner directly to the web environment must be reconfigured before deployment.
+
+[Managed installation](docs/managed-installation.md) delegates operator access to a protected GitHub Actions environment. Treat the reviewed workflow, dependencies, runner and those able to modify them as privileged. Restrict deployment branches and reviewers. Use narrowly scoped temporary provider credentials only for the final operator step. Never put them in Vercel or expose them to PRs. If the Neon owner connection is scoped to Development, restrict project membership and keep it out of local app processes. Keep Preview and hosted applications free of administrator credentials. Secret metadata checks cannot detect edited values or every provider override.
+
+Fresh platform setup requires a separate operator authorization for the pinned GitHub subject. Keep the site protected until sign-in and readiness succeed. The [verified callback](starter/app/auth/callback/route.ts) uses the subject from GitHub and the attempt from encrypted state. Browser parameters cannot select an owner or an installation. The database trusts the server to verify GitHub. Restrict the runtime login to that service. It can execute the single-use claim function but cannot issue claims, read their audit rows or directly edit membership roles or status.
+
+A claim expires after 15 minutes. Replacement invalidates sign-ins already in progress. Completion never updates an existing account. Follow [first owner recovery](docs/platform.md#first-owner-recovery) after expiry or a lost response. Keep restored copies isolated from the original OAuth registration and session key.
+
+## Request isolation
+
+The starter binds encrypted OAuth state and sessions to the configured origin, GitHub application, database host, database name and installation UUID when bound. It rechecks the provider subject and reads the current active account from that installation. A mismatched subject fails even on reads. A role change, revocation or settings edit applies to subsequent requests. Do not cache personalized responses, photos or storefront projections. Previously delivered data cannot be recalled.
+
+Reject submitted authority fields and unknown command inputs before loading records or invoking a mutation. The [request policy](docs/module-registry.md#request-policy) filters navigation, metrics and client props. Keep transactional owner and resource checks even after the route has authorized a request.
 
 ## Role policy
 
@@ -26,7 +42,7 @@ The general auth library recognizes GitHub and Google subjects; kitchen persiste
 | Manager  | Read     | Read       | Read       | Read       |
 | Employee | Read     | Denied     | Read       | Denied     |
 
-These are maximum permissions from `permits`; `configureAdmin` further restricts roles and enabled features. Neither function protects a network route automatically. Catalog publication and costing are outside these four policy areas and need explicit host authorization.
+These are maximum permissions from `permits`; `configureAdmin` further restricts roles and enabled features. Neither function protects a network route automatically. The persistent host restricts catalog, costing and production extensions to owners. Custom integrations must enforce their own extension policy.
 
 ## Integration checklist
 
@@ -49,6 +65,6 @@ The server-only [Next.js host adapter](docs/next-host.md) binds one trusted inst
 
 ## Limitations
 
-The database has no built-in cross-tenant row-level security or user-session enforcement. Direct SQL access can bypass application rules. The primary location restricts stock writes, not reads for every historical row. Some writes use atomic guarded statements rather than the transaction helper. No package provides rate limiting, CSRF protection, session management, encryption key management or a compliance certification.
+The database has no built-in cross-tenant row-level security or user-session enforcement. Direct SQL access can bypass application rules. The primary location restricts stock writes, not reads for every historical row. Some writes use atomic guarded statements rather than the transaction helper. The included application supplies OAuth state and PKCE checks, cookie sessions and mutation origin checks. Operators remain responsible for rate limiting, proxy trust, secret rotation, logging and deployment protection.
 
 See [architecture](ARCHITECTURE.md), [database](docs/database.md), [transactions](docs/transaction-hardening.md) and [API reference](docs/api.md).

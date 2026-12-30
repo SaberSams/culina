@@ -1,14 +1,43 @@
 .storefront {
   --store-accent: #146452;
+  --store-ink: #23382c;
   background: #f9f6ee;
-  color: #23382c;
+  color: var(--store-ink);
   min-height: 100vh;
+  overflow-wrap: anywhere;
   font-family: system-ui, sans-serif;
   padding: 1.5rem clamp(1rem, 6vw, 6rem);
+  position: relative;
+}
+.storefront,
+.storefront * {
+  box-sizing: border-box;
 }
 .storefront a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  max-width: 100%;
+  min-height: 44px;
   color: inherit;
   text-underline-offset: 0.22em;
+}
+.storefront a:focus-visible,
+.storefront main:focus-visible,
+.admin-exit :focus-visible {
+  outline: 3px solid #1556be;
+  outline-offset: 3px;
+}
+.storefront .store-skip {
+  position: absolute;
+  inset: 0.65rem auto auto 1rem;
+  z-index: 1;
+  background: white;
+  color: #192237;
+  padding: 0.75rem;
+}
+.store-skip:not(:focus) {
+  clip-path: inset(50%);
 }
 .store-nav {
   display: flex;
@@ -18,6 +47,10 @@
   flex-wrap: wrap;
   border-bottom: 1px solid #d8ded1;
   padding-bottom: 1.2rem;
+}
+.store-nav nav [aria-current="page"] {
+  font-weight: 700;
+  text-decoration-thickness: 0.16em;
 }
 .store-nav nav {
   display: flex;
@@ -48,8 +81,8 @@
   max-width: 42rem;
 }
 .storefront .store-button {
-  display: inline-block;
-  background: #23382c;
+  display: inline-flex;
+  background: var(--store-ink);
   color: white;
   border-bottom: 4px solid var(--store-accent);
   padding: 0.8rem 1.2rem;
@@ -79,4 +112,193 @@
   align-items: center;
   gap: 1rem;
   padding: 1rem;
+}
+.admin-exit :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 0.75rem;
+  font: inherit;
+}
+.admin-top a[href="/admin/settings"] {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: inherit;
+  font-weight: 700;
+}
+.admin-top a[href="/admin/settings"]:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+
+.storefront[data-paper="white"] {
+  background: #fff;
+}
+.storefront[data-heading="serif"] :is(h1, h2, .store-brand) {
+  font-family: Georgia, serif;
+}
+.store-hero[data-hero="centered"] {
+  margin-inline: auto;
+  text-align: center;
+}
+.store-grid[data-layout="stack"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.store-brand {
+  min-width: 0;
+  max-width: 100%;
+  gap: 0.75rem;
+}
+.store-brand img {
+  flex: none;
+  object-fit: contain;
+}
+.store-brand span,
+.store-hero,
+.store-card {
+  min-width: 0;
+}
+.store-feature {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: center;
+  gap: 2rem;
+}
+.store-feature img {
+  width: 100%;
+  max-height: 30rem;
+  object-fit: contain;
+  border-radius: 0.75rem;
+}
+.store-visit {
+  margin-block: 2rem;
+}
+.store-visit dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding-block: 0.55rem;
+  border-top: 1px solid #d8ded1;
+}
+.store-visit dt {
+  font-weight: 700;
+}
+.store-visit dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.store-visit a {
+  display: flex;
+  max-width: 100%;
+}
+.store-visit li {
+  padding-block: 0.35rem;
+}
+
+/* Presets share the same markup, reading order, brand tokens and keyboard focus. */
+.storefront[data-preset="food-truck"] {
+  --store-ink: #202932;
+}
+[data-preset="food-truck"] h1 {
+  font-weight: 900;
+  text-transform: uppercase;
+}
+[data-preset="food-truck"] :is(.store-card, .store-button) {
+  border: 2px solid var(--store-ink);
+  border-radius: 0;
+  box-shadow: 0.35rem 0.35rem var(--store-accent);
+}
+[data-preset="food-truck"] .store-button:focus-visible {
+  box-shadow: none;
+}
+[data-preset="food-truck"] .store-nav {
+  border-bottom: 0.4rem solid var(--store-accent);
+}
+
+.storefront[data-preset="bakery"] {
+  --store-ink: #532e42;
+}
+[data-preset="bakery"] :is(.store-card, .store-feature img) {
+  border-radius: 2rem;
+}
+[data-preset="bakery"] .store-card {
+  border-color: #e9cdd5;
+  border-top-color: var(--store-accent);
+  box-shadow: 0 0.5rem 1.5rem #532e420d;
+}
+[data-preset="bakery"] .store-button {
+  border-radius: 2rem;
+}
+[data-preset="bakery"] .store-hero::before {
+  content: "";
+  display: block;
+  width: 5rem;
+  margin: auto;
+  border-top: 0.4rem dotted var(--store-accent);
+}
+
+.storefront[data-preset="restaurant"] {
+  --store-ink: #202d49;
+}
+[data-preset="restaurant"] :is(h1, main > p) {
+  text-align: center;
+  letter-spacing: 0.025em;
+  font-weight: 500;
+}
+[data-preset="restaurant"] .store-grid {
+  gap: 0;
+  border-block: 4px double var(--store-accent);
+}
+[data-preset="restaurant"] .store-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #c7ccd4;
+  border-radius: 0;
+}
+[data-preset="restaurant"] [data-layout="stack"] {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+.storefront[data-preset="cafe"] {
+  --store-ink: #482e20;
+}
+[data-preset="cafe"] .store-hero {
+  padding-block: 1.5rem;
+  padding-inline-start: 1.25rem;
+  border-inline-start: 0.4rem solid var(--store-accent);
+}
+[data-preset="cafe"] .store-card {
+  border: 1px solid #dfd0c1;
+  border-inline-start: 0.4rem solid var(--store-accent);
+  background: #fffaf4;
+  padding: 1rem 1.5rem;
+}
+[data-preset="cafe"] .store-card :is(p, h2, ul) {
+  margin-block: 0.5rem;
+}
+
+.storefront[data-preset="market-vendor"] {
+  --store-ink: #23452d;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--store-accent) 0 1.5rem,
+    transparent 1.5rem 3rem
+  );
+  background-size: 100% 0.75rem;
+  background-repeat: no-repeat;
+}
+[data-preset="market-vendor"] .store-card {
+  border-radius: 0;
+  border-top: 0;
+  border-bottom: 0.35rem solid var(--store-accent);
+}
+[data-preset="market-vendor"] time {
+  display: inline-block;
+  padding: 0.4rem 0.75rem;
+  background: #e1efd6;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }

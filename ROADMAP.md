@@ -1,31 +1,18 @@
-# Maintenance roadmap
+# Culina roadmap
 
-Culina's current capabilities are described in the [package documentation](README.md#packages). This roadmap describes priorities, not delivery commitments.
+The [framework tracker](https://github.com/SaberSams/culina/issues/1) records dependencies, acceptance criteria and verification. See the [architecture decision](docs/decisions/005-framework.md) and [migration plan](docs/framework-migration.md) for the proposed transition.
 
-## Implemented baseline (v0.1.0)
+## Existing implementation
 
-- Eight ESM packages with explicit exports, coordinated packing and isolated consumer checks.
-- Neutral PostgreSQL initialization, provisioning and adoption with migrations 001 and 002.
-- Inventory movements, UUID retry protection, physical counts, purchasing, receiving and recipe revision workflows.
-- Authorization helpers, reviewed catalog publication, costing and reusable React controls.
+The repository contains nine TypeScript workspaces, a Next.js starter, a separate demo and a synthetic reference installation. The dashboard supports overview, inventory, purchasing, recipes, costing, production and catalog. Market listings cover events. Employee scheduling, online ordering, POS and a full reporting suite remain future work.
 
-## Prepared for v0.2.0
+## Planned milestones
 
-- Configurable dashboard, reusable module screens and authorized commands.
-- Explicit optional module initialization and independent installation checks.
-- Standalone packed reference environment and release rehearsal.
+- [27 — Framework foundation](https://github.com/SaberSams/culina/milestone/1) builds the platform directly from the repository.
+- [28 — Configuration and modules](https://github.com/SaberSams/culina/milestone/2) adds owner-editable settings and server-enforced activation.
+- [29 — Website and themes](https://github.com/SaberSams/culina/milestone/3) adds public content, assets and reusable designs.
+- [30 — Installation and onboarding](https://github.com/SaberSams/culina/milestone/4) guides verified owners through safe setup and recovery.
+- [31 — Deployment and updates](https://github.com/SaberSams/culina/milestone/5) coordinates independent projects, checks compatibility and rehearses recovery.
+- [32 — Production readiness](https://github.com/SaberSams/culina/milestone/6) qualifies a release for explicit approval.
 
-See the [release notes](docs/release-0.2.0.md) for compatibility and upgrade requirements.
-
-## Proposed next milestones
-
-Phase 24 is complete ([tracking issue](https://github.com/SaberSams/culina/issues/26)). Track the private dashboard package, generic starter and coordinated release readiness in [Phase 25](https://github.com/SaberSams/culina/issues/44). See the [package architecture decision](docs/decisions/004-dashboard-package.md).
-
-- **Reliability:** strengthen transactional and concurrent operation regression coverage.
-- **Generalization:** evaluate production workflows beyond market listings and whole-piece packaging.
-- **Developer experience:** maintain public API references, integration examples and upgrade instructions.
-- **Security:** review authorization, data boundaries, dependency updates and release permissions.
-- **Compatibility:** preserve deterministic conversions, migration history and stable package contracts.
-- **Distribution:** validate coordinated package artifacts, integrity and reproducible installation.
-
-Proposed features and implementation milestones belong in the repository issue tracker. Prioritize work by demonstrated requirements and review changes independently of any integrating application.
+The [package release notes](docs/release-0.2.0.md) describe the earlier distribution model. Historical issue numbers and publication records from the preceding repository are separate from this tracker.

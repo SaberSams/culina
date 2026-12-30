@@ -8,6 +8,8 @@ Private PostgreSQL package for Node.js. Each installation owns a dedicated datab
 2. Call initialize(db) explicitly. It installs a neutral baseline, a single writable location policy and an independent checksummed ledger. No users or locations exist yet.
 3. Call provision(db, { ownerGithubId, locationId, locationName }) from an operator-only process. Use the verified numeric GitHub provider subject as text. Provisioning is supported only for the fresh installation path. Use a lowercase location slug. Subsequent matching calls preserve edits. Conflicts or disabled owners fail closed. Do not expose provisioning as a public route.
 
+The platform uses `provision(db, { ownerGithubId, locationId, locationName, deferOwner: true })` inside its operator checkpoint. This reserves stock once and leaves membership empty. Any existing location or account conflicts in this mode. The platform must complete operator authorization and verified GitHub sign-in separately. Resume through the platform command after interruption. Other callers can omit the flag to keep the original behavior.
+
 ## Existing installation
 
 Use initialize(db, { kind: "adopt", locationId, prepare }) only inside a host-specific adapter. The caller must ensure its original migration history is verified and coordinated before adoption. Culina calls prepare only on the first adoption (no ledger entries); it is not rerun after installation. The prepare callback removes superseded constraints and triggers in the same transaction on first adoption. It must never commit. The schema must already be at the agreed baseline. New stock writes require the selected active location. Legacy locations, balances and receipts remain intact.
@@ -75,6 +77,8 @@ Use `installationPlan(config)` from `@sabersams/culina-db/installation` to valid
 The operator calls `initializeModules(db, config)` after the primary location is active. It returns applied migration names in dependency order. An empty list means nothing changed. The first optional installation creates its own schema and culina_modules ledger. An existing schema must already have a compatible ledger. Never point this installer at a host-managed schema or a migrateApplication ledger. See [deployment and rollback](../../docs/database.md#managed-module-deployment).
 
 At server startup, call `checkInstallation(session, config)` from the installation entry with the runtime account. It reads the core history, relation names, active stock location, module checksums and required module columns. Missing or inconsistent storage rejects startup. This check does not verify all write permissions or replace the operator's structural comparison. Keep the server unavailable until the operator resolves the mismatch.
+
+The installation entry also exports `InstallationError`. Its `state` distinguishes a missing migration suffix (`partial`), inconsistent history, relations or location (`drifted`) and unsupported versions or module storage types (`incompatible`). Invalid arguments and database driver exceptions remain separate. Handle them as failures and keep all exception details private.
 
 ## Disposable local example
 

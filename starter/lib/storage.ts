@@ -1,4 +1,6 @@
+import { moduleActivation } from "@sabersams/culina-admin/registry";
 import { Pool } from "pg";
+import { withDatabase, type Database } from "@sabersams/culina-db";
 import { createKitchen, type Sql, type KitchenSettings } from "@sabersams/culina-kitchen";
 import {
   listingStore,
@@ -12,6 +14,7 @@ import { production } from "@sabersams/culina-costing/production";
 import type { ModuleServices } from "@sabersams/culina-ui/modules";
 import type { Lookup } from "@sabersams/culina-auth";
 import type { publicConfig } from "./config.ts";
+import { arrangeListings } from "./public-pages.ts";
 type ListingRow = { id: string; revision: number } & (
   | { kind: "market"; draft: ReturnType<typeof market> }
   | { kind: "product"; draft: ReturnType<typeof product> }
@@ -38,11 +41,14 @@ export function createStorage(pool: Pool, config: ReturnType<typeof publicConfig
   // Existing Kitchen SQL contract batches independent reads; mutations lease a single client.
   sql.transaction = async <T extends Promise<Awaited<ReturnType<Sql["query"]>>>[]>(reads: [...T]) =>
     Promise.all(reads) as Promise<{ [I in keyof T]: Awaited<ReturnType<Sql["query"]>> }>;
+  // Each mutation leases one connection. Only the host owns the shared pool.
+  const lease = () => ({ connect: () => pool.connect(), async end() {} });
+  const db: Database = {
+    transaction: (work) => withDatabase(lease(), (session) => session.transaction(work)),
+  };
   const driver: KitchenSettings["db"] = {
     sql: () => sql,
-    // Kitchen releases (or discards) the client and ends this per-write lease.
-    // Only the host that created the shared pool can shut it down.
-    pool: () => ({ connect: () => pool.connect(), async end() {} }),
+    pool: lease,
   };
   const kitchen = createKitchen({
     db: driver,
@@ -53,6 +59,10 @@ export function createStorage(pool: Pool, config: ReturnType<typeof publicConfig
   const prices = priceBook(run, "operations");
   const batches = production(run, "operations", Object.keys(config.sizes).map(Number));
   const stock = { kitchen, stockName: config.stockName };
+  const activation = moduleActivation(config.plan.modules);
+  const pages = Object.freeze(
+    config.navigation.filter((page) => page === "home" || activation.publicCatalog),
+  );
   const metrics = {
     overview: ["Locations", async () => 1],
     inventory: ["Ingredients", () => kitchen.listIngredients(false)],
@@ -65,6 +75,7 @@ export function createStorage(pool: Pool, config: ReturnType<typeof publicConfig
   const services: ModuleServices = {
     overview: {
       metrics: async (key) => {
+        if (!activation.enabled(key)) throw Error("Unavailable metric");
         const [label, read] = metrics[key];
         const data = await read();
         return [{ label, value: Array.isArray(data) ? data.length : data }];
@@ -117,6 +128,8 @@ export function createStorage(pool: Pool, config: ReturnType<typeof publicConfig
     return row ?? null;
   };
   return {
+    config,
+    db,
     pool,
     run,
     kitchen,
@@ -124,12 +137,20 @@ export function createStorage(pool: Pool, config: ReturnType<typeof publicConfig
     prices,
     services,
     lookup,
-    publicView: async () =>
-      storefront(
-        await store.list(true),
-        evidence(await kitchen.listCards(), await kitchen.listIngredients(false)),
-        new Date(),
-        config.timeZone,
-      ),
+    pages,
+    async publicView(page?: "menu" | "schedule") {
+      const menu = pages.includes("menu") && (page === undefined || page === "menu");
+      const schedule = pages.includes("schedule") && (page === undefined || page === "schedule");
+      if (!menu && !schedule) return { products: [], markets: [] };
+      const rows: ListingRow[] = await store.list(true);
+      const visible = rows.filter((row) => (row.kind === "product" ? menu : schedule));
+      const source = visible.some((row) => row.kind === "product")
+        ? evidence(await kitchen.listCards(), await kitchen.listIngredients(false))
+        : { cards: [], stock: [] };
+      return arrangeListings(
+        storefront(visible, source, new Date(), config.timeZone),
+        config.listings,
+      );
+    },
   };
 }

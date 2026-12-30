@@ -6,6 +6,16 @@ import {
   type Role,
   type Operation,
 } from "@sabersams/culina-auth";
+import {
+  isExtension,
+  isModule,
+  moduleActivation,
+  moduleIds,
+  moduleRegistry,
+  type DashboardExtension,
+  type DashboardModule,
+} from "./registry.js";
+export type { DashboardExtension, DashboardModule } from "./registry.js";
 export type Feature = Exclude<Area, "overview">;
 export type Destination = { label: string; href: string; area: Area };
 export type Settings = {
@@ -16,7 +26,6 @@ export type Settings = {
   features: readonly string[];
   navigation: readonly Destination[];
 };
-const features = ["inventory", "recipes", "purchasing"];
 export function configureAdmin(settings: Settings) {
   const { name, accent, sidebar } = settings;
   if (!name.trim() || ![accent, sidebar].every((c) => /^#[0-9a-f]{6}$/i.test(c)))
@@ -25,7 +34,7 @@ export function configureAdmin(settings: Settings) {
   const enabled = new Set(settings.features);
   if (
     enabled.size !== settings.features.length ||
-    settings.features.some((f) => !features.includes(f))
+    settings.features.some((id) => !isModule(id) || moduleRegistry[id].navigation !== "feature")
   )
     throw Error("Invalid or duplicate admin feature");
   const seen = new Set<string>();
@@ -103,10 +112,6 @@ export function invalidateViews(
   revalidate("/admin", "layout");
   if (publicChanged) revalidate("/");
 }
-
-/** Optional host integrations outside the built-in Area permission matrix. */
-export type DashboardExtension = "costing" | "production" | "catalog";
-export type DashboardModule = Area | DashboardExtension;
 
 /** Allowlisted, non-secret preferences. They do not grant any authority. */
 export type DashboardPresentation = Readonly<{
@@ -205,10 +210,7 @@ export interface DashboardHost<RequestContext, Services> {
   ) => Promise<T>;
 }
 
-const extensions = ["costing", "production", "catalog"] as const;
-function isExtension(module: DashboardModule): module is DashboardExtension {
-  return extensions.some((key) => key === module);
-}
+const extensions = moduleIds.filter(isExtension);
 function checkKeys(value: object, keys: readonly string[]) {
   if (
     !value ||
@@ -275,11 +277,12 @@ export function configureDashboard(
     checkKeys(item, ["label", "href"]);
     register(key, item);
   }
-  const enabled = new Set<DashboardModule>([
+  const enabled: DashboardModule[] = [
     "overview",
     ...admin.features,
     ...(Object.keys(extra) as DashboardExtension[]),
-  ]);
+  ];
+  const activation = moduleActivation(enabled);
   for (const key of enabled) {
     const link = links.get(key);
     if (
@@ -295,7 +298,7 @@ export function configureDashboard(
     theme: { accent: policy.accent, sidebar: policy.sidebar },
     presentation,
     brand: policy.name,
-    links: [...links.values()].filter((link) => enabled.has(link.module)),
+    links: [...links.values()].filter((link) => activation.enabled(link.module)),
     allows: policy.allows,
   };
 }
@@ -323,36 +326,36 @@ export async function withDashboard<
     links: readonly Link[];
   }) => Promise<Result>,
 ): Promise<Result | null> {
-  if (operation !== "read" && operation !== "write") return null;
+  if (!isModule(module) || (operation !== "read" && operation !== "write")) return null;
   const id = await host.verifiedIdentity(request);
   if (!id) return null;
   return host.withInstallation(request, async (scope) => {
     const principal = await resolvePrincipal(id.provider, id.subject, scope.lookup);
-    if (!principal) return null;
+    if (!principal || (id.provider === "github" && id.subject !== principal.actorId)) return null;
+    const githubActor = id.provider === "github" ? principal.actorId : null;
     const dashboard = configureDashboard(scope.config, host.routes, scope.services);
     const active = dashboard.links.find((link) => link.module === module);
     if (!active || !dashboard.allows(principal.role, "overview")) return null;
-    async function allowed(key: DashboardModule, op: Operation, actor: Principal) {
+    const allowed = async (key: DashboardModule, op: Operation) => {
+      if (op === "write" && !githubActor) return false;
       if (isExtension(key))
-        return actor.role === "owner" && (await scope.authorizeExtension(actor, key, op)) === true;
-      return (
-        dashboard.allows(actor.role, key, op) &&
-        (op === "read" || (id?.provider === "github" && actor.actorId === id.subject))
-      );
-    }
-    if (!(await allowed(module, operation, principal))) return null;
+        return (
+          principal.role === "owner" &&
+          (await scope.authorizeExtension(principal, key, op)) === true
+        );
+      return dashboard.allows(principal.role, key, op);
+    };
+    if (!(await allowed(module, "read"))) return null;
+    let writable: Promise<boolean> | undefined;
+    const canWrite = () => (writable ??= allowed(module, "write"));
+    if (operation === "write" && !(await canWrite())) return null;
     const links: Link[] = [];
-    for (const link of dashboard.links) {
-      if (
-        (link === active && operation === "read") ||
-        (await allowed(link.module, "read", principal))
-      )
-        links.push(link);
-    }
+    for (const link of dashboard.links)
+      if (link === active || (await allowed(link.module, "read"))) links.push(link);
     return work({
       principal,
-      githubActor: id.provider === "github" && id.subject === principal.actorId ? id.subject : null,
-      canWrite: () => allowed(module, "write", principal),
+      githubActor,
+      canWrite,
       service: scope.services[module]!,
       brand: dashboard.brand,
       theme: dashboard.theme,

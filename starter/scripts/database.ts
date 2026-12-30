@@ -1,24 +1,25 @@
 import { withDatabase } from "@sabersams/culina-db";
-import { initialize, provision, initializeModules } from "@sabersams/culina-db/migrations";
+import { requireInstallation } from "../lib/installation.ts";
+import { ImportRequired } from "./configuration.ts";
+import { authorizeOwner, initializePlatform, setupTarget } from "./initialize.ts";
+import { readConfiguration } from "../lib/configuration.ts";
 import { checkInstallation } from "@sabersams/culina-db/installation";
 import { market, product, review, evidence } from "@sabersams/culina-catalog/listings";
-import { databaseUrl, ownerId, publicConfig, sampleConfig, authConfig } from "../lib/config.ts";
+import { databaseUrl, ownerId, publicConfig, sampleConfig } from "../lib/config.ts";
 import { connection, createStorage } from "../lib/storage.ts";
 
 async function main() {
   const command = process.argv[2];
-  const config = publicConfig();
+  const options = process.argv.slice(3);
+  if (
+    new Set(options).size !== options.length ||
+    options.some(
+      (option) =>
+        command !== "upgrade" || !["--import-settings", "--bind-installation"].includes(option),
+    )
+  )
+    throw Error("Unexpected database option");
   const runtime = databaseUrl("DATABASE_URL");
-  if (command === "check") {
-    authConfig();
-    const pool = connection(runtime);
-    try {
-      await checkInstallation(pool, config.plan);
-    } finally {
-      await pool.end();
-    }
-    return;
-  }
   if (command === "sample") {
     // Explicit opt-in only; never run against real business databases.
     if (process.env.ALLOW_SYNTHETIC_SEED !== "yes")
@@ -26,8 +27,11 @@ async function main() {
     const sample = sampleConfig();
     const actor = ownerId();
     const pool = connection(runtime);
-    const { kitchen, store, prices } = createStorage(pool, config);
     try {
+      await requireInstallation(pool);
+      const { settings } = await readConfiguration(pool);
+      const config = publicConfig(settings);
+      const { kitchen, store, prices } = createStorage(pool, config);
       await checkInstallation(pool, config.plan);
       if (!(await store.owner(actor))) throw Error("Sample owner not active");
       if (
@@ -132,39 +136,43 @@ async function main() {
     }
     return;
   }
-  if (command !== "init" && command !== "upgrade")
-    throw Error("Choose init, upgrade, sample or check");
+  if (!["init", "upgrade", "authorize-owner"].includes(command ?? ""))
+    throw Error("Unknown operator command");
   const migration = databaseUrl("MIGRATION_DATABASE_URL");
-  const a = new URL(runtime),
-    b = new URL(migration);
-  if (a.username === b.username || a.pathname !== b.pathname)
-    throw Error("Migration and runtime roles must differ and target the same database name");
-  await withDatabase(connection(migration), async (db) => {
-    const runtimeRole = decodeURIComponent(a.username);
-    await initialize(db, { kind: "fresh", runtimeRole });
-    if (command === "init")
-      await provision(db, {
-        ownerGithubId: ownerId(),
-        locationId: config.locationId,
-        locationName: config.stockName,
-      });
-    await initializeModules(db, config.plan);
-    // Optional modules are host-owned ACLs. Role name has already passed the core installer validation.
-    const role = '"' + runtimeRole + '"';
-    await db.transaction(async (tx) => {
-      await tx.exec(`GRANT USAGE ON SCHEMA operations TO ${role};
-        GRANT SELECT ON operations.culina_modules,operations.listings,operations.ingredient_prices,operations.production TO ${role};
-        GRANT INSERT,UPDATE ON operations.listings,operations.production TO ${role};
-        GRANT INSERT ON operations.ingredient_prices TO ${role};
-        GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA operations TO ${role}`);
-    });
-  });
+  const target = setupTarget(runtime, migration);
+  if (command === "authorize-owner") {
+    const subject = ownerId();
+    await withDatabase(connection(migration), (operator) =>
+      withDatabase(connection(runtime), (reader) =>
+        authorizeOwner(operator, reader, target, subject),
+      ),
+    );
+    console.log("Owner authorization issued. Complete a new GitHub sign-in within 15 minutes.");
+    return;
+  }
+  const operation =
+    command === "init"
+      ? { kind: "init" as const, ownerGithubId: ownerId() }
+      : {
+          kind: "upgrade" as const,
+          importSettings: options.includes("--import-settings"),
+          bind: options.includes("--bind-installation"),
+        };
+  await withDatabase(connection(migration), (operator) =>
+    withDatabase(connection(runtime), (reader) =>
+      initializePlatform(operator, reader, target, operation, (stage) =>
+        console.log("Culina setup checkpoint [" + stage + "]"),
+      ),
+    ),
+  );
 }
 main().then(
   () => console.log("Culina database operation completed"),
-  () => {
+  (error: unknown) => {
     console.error(
-      "Culina database operation failed. Verify configuration, permissions and migration state locally.",
+      error instanceof ImportRequired
+        ? error.message
+        : "Culina database operation failed. Verify the installation ID, target, roles and migration state. Retry the same command after review.",
     );
     process.exitCode = 1;
   },

@@ -8,30 +8,35 @@
     "node": "^22.14.0 || >=24.0.0"
   },
   "scripts": {
+    "setup:neon": "node --experimental-strip-types scripts/neon.ts",
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "npm run check:startup && next start",
     "typecheck": "tsc --noEmit",
+    "check:providers": "node --experimental-strip-types scripts/check-providers.ts",
     "db:init": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/database.ts init",
+    "db:authorize-owner": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/database.ts authorize-owner",
+    "start:claim": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/readiness.ts --claim && next start",
     "db:upgrade": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/database.ts upgrade",
     "db:sample": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/database.ts sample",
-    "check:startup": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/database.ts check"
+    "check:startup": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/readiness.ts"
   },
   "dependencies": {
-    "@sabersams/culina-costing": "file:culina-packages/sabersams-culina-costing-0.1.0-rc.1.tgz",
-    "@sabersams/culina-catalog": "file:culina-packages/sabersams-culina-catalog-0.1.0-rc.1.tgz",
-    "@sabersams/culina-ui": "file:culina-packages/sabersams-culina-ui-0.1.0-rc.1.tgz",
-    "@sabersams/culina-kitchen": "file:culina-packages/sabersams-culina-kitchen-0.1.0-rc.1.tgz",
-    "@sabersams/culina-db": "file:culina-packages/sabersams-culina-db-0.1.0-rc.1.tgz",
-    "@sabersams/culina-dashboard": "file:culina-packages/sabersams-culina-dashboard-0.1.0-rc.1.tgz",
-    "@sabersams/culina-auth": "file:culina-packages/sabersams-culina-auth-0.1.0-rc.1.tgz",
-    "@sabersams/culina-core": "file:culina-packages/sabersams-culina-core-0.1.0-rc.1.tgz",
-    "@sabersams/culina-admin": "file:culina-packages/sabersams-culina-admin-0.1.0-rc.1.tgz",
+    "@sabersams/culina-costing": "0.1.0-rc.1",
+    "@sabersams/culina-catalog": "0.1.0-rc.1",
+    "@sabersams/culina-ui": "0.1.0-rc.1",
+    "@sabersams/culina-kitchen": "0.1.0-rc.1",
+    "@sabersams/culina-db": "0.1.0-rc.1",
+    "@sabersams/culina-dashboard": "0.1.0-rc.1",
+    "@sabersams/culina-auth": "0.1.0-rc.1",
+    "@sabersams/culina-core": "0.1.0-rc.1",
+    "@sabersams/culina-admin": "0.1.0-rc.1",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "pg": "8.23.1",
-    "server-only": "0.0.1"
+    "server-only": "0.0.1",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

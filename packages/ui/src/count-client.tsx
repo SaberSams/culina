@@ -4,7 +4,7 @@ import { useActionState, useCallback, useEffect, useRef, useState } from "react"
 import { createScanQueue } from "@sabersams/culina-kitchen/scan-queue";
 import type { CountDetail, CountIngredient } from "@sabersams/culina-kitchen";
 import { compatibleUnits, formatQuantity } from "@sabersams/culina-core/units";
-import { Field, DataTable, type Result, type FormAction } from "./controls.js";
+import { Field, TableRegion, type Result, type FormAction } from "./controls.js";
 // Bind authorized host callbacks once at module scope so draft state survives rerenders.
 export function bindCountClient({
   barcodeHref = "/admin/inventory/barcodes",
@@ -28,7 +28,9 @@ export function bindCountClient({
     ingredients,
     isOwner,
   }: {
-    data: CountDetail;
+    data: Omit<CountDetail, "session"> & {
+      session: Pick<CountDetail["session"], "id" | "location_name" | "shift_close" | "status">;
+    };
     ingredients: CountIngredient[];
     isOwner: boolean;
   }) {
@@ -471,38 +473,38 @@ export function bindCountClient({
             </div>
             <span className="admin-badge">Step 3</span>
           </div>
-          <div className="admin-table">
-            <DataTable>
-              <thead>
-                <tr>
-                  <th>Ingredient</th>
-                  <th>Full containers</th>
-                  <th>{data.session.status === "completed" ? "Before count" : "Current stock"}</th>
-                  <th>Count total</th>
+          <TableRegion caption="Counted quantities by ingredient">
+            <thead>
+              <tr>
+                <th scope="col">Ingredient</th>
+                <th scope="col">Full containers</th>
+                <th scope="col">
+                  {data.session.status === "completed" ? "Before count" : "Current stock"}
+                </th>
+                <th scope="col">Count total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.totals.map((t) => (
+                <tr key={t.ingredient_id}>
+                  <td>{t.ingredient_name}</td>
+                  <td>
+                    {t.containers}
+                    {t.has_manual ? " + loose" : ""}
+                  </td>
+                  <td>
+                    {formatQuantity(t.current_base, t.preferred_unit)}{" "}
+                    {t.current_base === null ? "" : t.preferred_unit}
+                  </td>
+                  <td>
+                    <strong>
+                      {formatQuantity(t.total_base, t.preferred_unit)} {t.preferred_unit}
+                    </strong>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {data.totals.map((t) => (
-                  <tr key={t.ingredient_id}>
-                    <td>{t.ingredient_name}</td>
-                    <td>
-                      {t.containers}
-                      {t.has_manual ? " + loose" : ""}
-                    </td>
-                    <td>
-                      {formatQuantity(t.current_base, t.preferred_unit)}{" "}
-                      {t.current_base === null ? "" : t.preferred_unit}
-                    </td>
-                    <td>
-                      <strong>
-                        {formatQuantity(t.total_base, t.preferred_unit)} {t.preferred_unit}
-                      </strong>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-          </div>
+              ))}
+            </tbody>
+          </TableRegion>
           {!data.totals.length && (
             <p className="admin-empty">
               Scan a container or add a manual count to see totals here.
@@ -576,46 +578,44 @@ export function bindCountClient({
             Each scan represents one full container, even when multiple containers share the same
             retail UPC. Undo an accidental double scan before applying.
           </p>
-          <div className="admin-table">
-            <DataTable>
-              <thead>
-                <tr>
-                  <th>Scanned</th>
-                  <th>Product</th>
-                  <th>Barcode</th>
-                  <th>Net quantity</th>
-                  <th>Status</th>
-                  <th>Action</th>
+          <TableRegion caption="Scans in this session">
+            <thead>
+              <tr>
+                <th scope="col">Scanned</th>
+                <th scope="col">Product</th>
+                <th scope="col">Barcode</th>
+                <th scope="col">Net quantity</th>
+                <th scope="col">Status</th>
+                <th scope="col">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.scans.map((s) => (
+                <tr key={s.id}>
+                  <td>{new Date(s.scanned_at).toLocaleTimeString()}</td>
+                  <td>{s.ingredient_name}</td>
+                  <td>
+                    <code>{s.barcode}</code>
+                  </td>
+                  <td>
+                    {s.package_quantity} {s.package_unit}
+                  </td>
+                  <td>{s.reversed_at ? "Undone" : "Counted"}</td>
+                  <td>
+                    {open && !s.reversed_at ? (
+                      <form onSubmit={() => setConfirm(false)} action={removeScan}>
+                        <Field name="session_id" type="hidden" value={data.session.id} />
+                        <Field name="scan_id" type="hidden" value={s.id} />
+                        <button className="admin-secondary">Undo scan</button>
+                      </form>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {data.scans.map((s) => (
-                  <tr key={s.id}>
-                    <td>{new Date(s.scanned_at).toLocaleTimeString()}</td>
-                    <td>{s.ingredient_name}</td>
-                    <td>
-                      <code>{s.barcode}</code>
-                    </td>
-                    <td>
-                      {s.package_quantity} {s.package_unit}
-                    </td>
-                    <td>{s.reversed_at ? "Undone" : "Counted"}</td>
-                    <td>
-                      {open && !s.reversed_at ? (
-                        <form onSubmit={() => setConfirm(false)} action={removeScan}>
-                          <Field name="session_id" type="hidden" value={data.session.id} />
-                          <Field name="scan_id" type="hidden" value={s.id} />
-                          <button className="admin-secondary">Undo scan</button>
-                        </form>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-          </div>
+              ))}
+            </tbody>
+          </TableRegion>
           {!data.scans.length && <p className="admin-empty">No container scans yet.</p>}
         </section>
       </>

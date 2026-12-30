@@ -189,6 +189,8 @@ export async function initialize(db: Database, setup: Setup = { kind: "fresh" })
 
 export interface Provisioning {
   ownerGithubId: string;
+  /** Reserve stock only. The platform completes the first membership after verification. */
+  deferOwner?: boolean;
   locationId: string;
   locationName: string;
 }
@@ -196,6 +198,7 @@ export interface Provisioning {
 export async function provision(db: Database, config: Provisioning) {
   const { ownerGithubId, locationId, locationName } = config;
   if (
+    (config.deferOwner !== undefined && typeof config.deferOwner !== "boolean") ||
     typeof ownerGithubId !== "string" ||
     !/^\d+$/.test(ownerGithubId) ||
     typeof locationId !== "string" ||
@@ -221,6 +224,7 @@ export async function provision(db: Database, config: Provisioning) {
       "SELECT 1 FROM manager_accounts UNION ALL SELECT 1 FROM locations LIMIT 1",
     );
     if (existing.rows.length) {
+      if (config.deferOwner) throw new Error("Conflicting bootstrap settings");
       const result = await tx.query(
         `SELECT 1 FROM manager_accounts a CROSS JOIN culina_stock_location l
  WHERE a.github_id=$1 AND a.role='owner' AND a.active AND l.location_id=$2`,
@@ -234,9 +238,10 @@ export async function provision(db: Database, config: Provisioning) {
       locationName.trim(),
     ]);
     await tx.query("INSERT INTO culina_stock_location(location_id) VALUES ($1)", [locationId]);
-    await tx.query("INSERT INTO manager_accounts(github_id,role) VALUES ($1,'owner')", [
-      ownerGithubId,
-    ]);
+    if (!config.deferOwner)
+      await tx.query("INSERT INTO manager_accounts(github_id,role) VALUES ($1,'owner')", [
+        ownerGithubId,
+      ]);
     return "created";
   });
 }

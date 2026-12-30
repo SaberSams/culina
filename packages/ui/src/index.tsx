@@ -45,7 +45,7 @@ export function Dashboard({
 }: DashboardProps) {
   const contentId = useId();
   return (
-    <main className="culina-dashboard">
+    <div className="culina-dashboard">
       <a className="culina-skip" href={"#" + contentId}>
         Skip to content
       </a>
@@ -60,7 +60,7 @@ export function Dashboard({
           </a>
         ))}
       </nav>
-      <div className="admin-content" id={contentId} tabIndex={-1}>
+      <main className="admin-content" id={contentId} tabIndex={-1}>
         <header className="admin-top">
           <div>
             <h1>{title}</h1>
@@ -69,8 +69,8 @@ export function Dashboard({
           {actions}
         </header>
         {children}
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }
 export function Metrics({

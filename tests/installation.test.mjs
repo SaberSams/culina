@@ -1,9 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { initialize, provision, initializeModules } from "@sabersams/culina-db/migrations";
-import { installationPlan, checkInstallation } from "@sabersams/culina-db/installation";
+import {
+  initialize,
+  provision,
+  initializeModules,
+  migrateApplication,
+} from "@sabersams/culina-db/migrations";
+import {
+  installationPlan,
+  checkInstallation,
+  InstallationError,
+} from "@sabersams/culina-db/installation";
 import { configureModules } from "@sabersams/culina-ui/modules";
 import { createKitchen } from "@sabersams/culina-kitchen";
 import { listingStore, product, market, review } from "@sabersams/culina-catalog/listings";
@@ -15,6 +25,7 @@ const actor = "123",
   schema = "ops";
 const plan = (...keys) => ({ locationId, schema, modules: ["overview", ...keys] });
 const full = plan("production");
+const problem = (state) => (error) => error instanceof InstallationError && error.state === state;
 const form = (values) => {
   const f = new FormData();
   for (const [key, value] of Object.entries(values)) f.set(key, value);
@@ -28,6 +39,45 @@ async function fresh(t) {
   return db;
 }
 
+test("deferred provisioning reserves stock once without creating or later adding membership", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await initialize(db);
+  const hold = { locationId, ownerGithubId: actor, locationName: "Test", deferOwner: true };
+  assert.equal(await provision(db, hold), "created");
+  await assert.rejects(provision(db, hold), /Conflicting/);
+  await assert.rejects(provision(db, { ...hold, deferOwner: false }), /Conflicting/);
+  assert.deepEqual((await db.query("SELECT location_id FROM culina_stock_location")).rows, [
+    { location_id: locationId },
+  ]);
+  assert.deepEqual((await db.query("SELECT 1 FROM manager_accounts")).rows, []);
+});
+
+test("appending setup history preserves a previously bound owner and closes first claim", async (t) => {
+  const db = await fresh(t);
+  const sources = ["001_installation.sql", "002_owner_claim.sql"].map((name) => ({
+    name,
+    sql: readFileSync(new URL("../starter/scripts/setup/" + name, import.meta.url), "utf8"),
+  }));
+  const setup = { schema: "culina_setup", lockKey: [1129663561, 30], sources };
+  await migrateApplication(db, { ...setup, sources: sources.slice(0, 1) });
+  await db.query(
+    `INSERT INTO culina_setup.installation
+    (id,database_name,runtime_login,operator_login,initial_owner,stage)
+    VALUES($1,current_database(),'runtime',current_user,$2,'ready')`,
+    [randomUUID(), actor],
+  );
+  assert.deepEqual(await migrateApplication(db, setup), ["002_owner_claim.sql"]);
+  assert.deepEqual(await migrateApplication(db, setup), []);
+  assert.deepEqual(
+    (await db.query("SELECT owner_pending,claim_id FROM culina_setup.installation")).rows,
+    [{ owner_pending: false, claim_id: null }],
+  );
+  assert.deepEqual((await db.query("SELECT github_id,role,active FROM manager_accounts")).rows, [
+    { github_id: actor, role: "owner", active: true },
+  ]);
+});
+
 test("configuration distinguishes storage dependencies from module access", () => {
   assert.deepEqual(installationPlan(plan("purchasing", "recipes", "inventory")).required, []);
   assert.deepEqual(installationPlan(plan("costing")).required, ["costing"]);
@@ -36,6 +86,7 @@ test("configuration distinguishes storage dependencies from module access", () =
     { modules: [] },
     { modules: ["overview", "oops"] },
     { modules: ["overview", "overview"] },
+    { modules: Object.assign(Array(3), { 0: "overview", 2: "production" }) },
     { locationId: "Other" },
     { extra: 1 },
     ...[undefined, "public", "information_schema", "pg_temp", "ops.x", 'a"b', "a".repeat(64)].map(
@@ -128,8 +179,24 @@ test("core startup is read-only and missing optional storage is never auto-insta
   await db.exec(
     "UPDATE public.culina_schema_migrations SET checksum='altered' WHERE version='002'",
   );
-  await assert.rejects(checkInstallation(reader, full), /history/);
+  await assert.rejects(checkInstallation(reader, full), problem("drifted"));
   await assert.rejects(initializeModules(db, full), /history/);
+});
+
+test("startup distinguishes incomplete and newer ledgers without changing the installation", async (t) => {
+  const db = await fresh(t);
+  await initializeModules(db, plan("catalog"));
+  await assert.rejects(checkInstallation(db, full), problem("partial"));
+  await initializeModules(db, full);
+  await db.exec(
+    "INSERT INTO ops.culina_modules(module,version,checksum) VALUES ('catalog',2,'future')",
+  );
+  await assert.rejects(checkInstallation(db, full), problem("incompatible"));
+  await db.exec(
+    "INSERT INTO culina_schema_migrations(version,checksum,origin) VALUES ('004','future','fresh')",
+  );
+  await assert.rejects(checkInstallation(db, plan()), problem("incompatible"));
+  assert.equal((await db.query("SELECT version FROM culina_schema_migrations")).rows.length, 4);
 });
 
 test("partial upgrades preserve data and run catalog, pricing and production adapters", async (t) => {
@@ -260,5 +327,5 @@ test("ownership, ledger and drift checks prevent partial upgrades", async (t) =>
   await assert.rejects(checkInstallation(db, plan("costing")), /source/);
   await db.exec("UPDATE ops.culina_modules SET checksum='wrong'");
   await assert.rejects(initializeModules(db, full), /history/);
-  await assert.rejects(checkInstallation(db, full), /history/);
+  await assert.rejects(checkInstallation(db, full), problem("drifted"));
 });

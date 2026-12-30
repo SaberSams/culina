@@ -25,8 +25,9 @@ and transaction affinity are the integrator's responsibility.
 
 ## Configuration and session boundary
 
-In a server-only module, initialize the adapter once from trusted settings and
-installation-scoped services. The injected identity verifier must independently read and
+For immutable deployments, initialize the adapter once in a server-only module as shown below.
+For editable settings, bind it to the current validated snapshot and installation-scoped
+services on each request, as in the [persistent host](../starter/lib/host.ts). The injected identity verifier must independently read and
 verify the current provider session on **every** invocation (signature, issuer/audience,
 expiry, revocation and trusted subject); never merely decode a cookie, accept a client
 role, or use an unverified request claim. The scoped lookup must read the current active
@@ -102,8 +103,8 @@ import { redirect } from "next/navigation";
 import { dashboard } from "./host";
 export const dynamic = "force-dynamic";
 
-export default function Admin() {
-  redirect(dashboard.overviewPath);
+export default async function Admin() {
+  redirect((await dashboard.canEnter()) ? dashboard.overviewPath : "/admin/sign-in");
 }
 ```
 
@@ -114,9 +115,16 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export function GET(request: Request) {
-  return dashboard.photo(new URL(request.url).searchParams.getAll("id"));
+  return dashboard.photo(new URL(request.url).searchParams);
 }
 ```
+
+Mount the host's sign-in page separately. `canEnter()` checks overview access without
+loading metrics. Photo routes accept one `id` and the editor's optional numeric revision
+hint `v`. Pass the complete query so duplicate and extra keys are rejected. Existing
+adapters that pass an array containing one ID remain supported. Inventory and purchasing
+accept `view` with optional `id` for counts and orders. Costing accepts `id`, `day` and `runs`. Other screens take no query
+fields. Keep authentication and installation selection entirely outside these inputs.
 
 Render the global UI and dashboard CSS in the layout; bind the actual server action,
 not a serialized closure capturing a session or database. Unregistered/disabled routes,
@@ -171,8 +179,7 @@ forged origin, malformed routes, and server-only browser import rejection. Real 
 provider integration, proxy and cookie settings, physical scanners and storage connections
 must still receive acceptance tests in each host.
 
-Existing server facade calls remain supported. This is additive to the private ninth
-package; no schema or legacy runtime export changes. Roll back by returning to the
-previous explicit host wiring; no storage rollback is required. The future coordinated
-release must include the new built adapter files and retain the browser-blocked server
-entry.
+Build the server entry, UI, admin and host together. Custom forms must remove extra
+fields. The starter invalidates old OAuth state and session cookies on upgrade.
+To roll back, restore the previous coordinated build and rotate the session key so earlier
+cookies cannot regain validity. Keep the current schema, settings and audit history.

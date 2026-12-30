@@ -2,7 +2,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Card, Body, Change } from "@sabersams/culina-kitchen";
-import type { IngredientRow } from "@sabersams/culina-kitchen";
+import type { recipeIngredient } from "./module-views.js";
 import { formatQuantity } from "@sabersams/culina-core/units";
 import { allergensFor } from "@sabersams/culina-kitchen/cards";
 import Reader from "./reader.js";
@@ -81,7 +81,7 @@ export function bindEditor({
     selectedId,
   }: {
     cards: Card[];
-    stock: IngredientRow[];
+    stock: ReturnType<typeof recipeIngredient>[];
     selectedId?: string | undefined;
   }) {
     const initial =
@@ -248,7 +248,7 @@ export function bindEditor({
     }
     return (
       <div className="rc-layout">
-        <aside className="admin-card">
+        <aside className="admin-card" aria-label="Recipe library">
           <button className="rc-mobile" aria-expanded={browse} onClick={() => setBrowse(!browse)}>
             {browse ? "Close list" : "Find or create a recipe"} · {list.length}
           </button>

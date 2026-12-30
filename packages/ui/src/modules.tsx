@@ -1,4 +1,16 @@
 /** Server entry only. Pass a host server action as dispatch, never a database service. */
+import {
+  cardView,
+  recipeIngredient,
+  ingredientView,
+  inventoryView,
+  barcodeView,
+  countView,
+  countIngredient,
+  supplierView,
+  orderView,
+  orderOptions,
+} from "./module-views.js";
 import { randomUUID } from "node:crypto";
 import type { ReactElement, ReactNode } from "react";
 import type { OrderDetail } from "@sabersams/culina-kitchen";
@@ -10,6 +22,7 @@ import {
   type DashboardModule,
   type DashboardPresentation,
 } from "@sabersams/culina-admin";
+import { moduleRegistry } from "@sabersams/culina-admin/registry";
 import { estimate, pacificDay, validDay, usd } from "@sabersams/culina-costing";
 import { compatibleUnits } from "@sabersams/culina-core/units";
 import { Calculator } from "@sabersams/culina-costing/calculator";
@@ -103,7 +116,7 @@ async function inventory({ kitchen: k, stockName }: Service<"inventory">, screen
       case "ingredients": {
         const rows = await k.listIngredients(false);
         return write ? (
-          <Workflow {...props} view={{ kind: "ingredients", rows }} />
+          <Workflow {...props} view={{ kind: "ingredients", rows: rows.map(ingredientView) }} />
         ) : (
           grid(
             "Ingredients",
@@ -116,7 +129,7 @@ async function inventory({ kitchen: k, stockName }: Service<"inventory">, screen
         const data = await k.inventoryDetails();
         if (!data.balances.length) return empty("Add an ingredient to start tracking stock.");
         return write ? (
-          <Workflow {...props} view={{ kind: "stock", data }} />
+          <Workflow {...props} view={{ kind: "stock", data: inventoryView(data) }} />
         ) : (
           grid(
             "Balances",
@@ -130,7 +143,7 @@ async function inventory({ kitchen: k, stockName }: Service<"inventory">, screen
         if (!data.ingredients.length)
           return empty("Add an ingredient before registering packages.");
         return write ? (
-          <Workflow {...props} view={{ kind: "barcodes", data }} />
+          <Workflow {...props} view={{ kind: "barcodes", data: barcodeView(data) }} />
         ) : (
           grid(
             "Barcodes",
@@ -150,7 +163,17 @@ async function inventory({ kitchen: k, stockName }: Service<"inventory">, screen
               data.totals.map((t) => [t.ingredient_name, t.total_base, t.unit]),
             );
           const { ingredients } = await k.barcodeCatalog();
-          return <Workflow {...props} view={{ kind: "count", data, ingredients, isOwner: true }} />;
+          return (
+            <Workflow
+              {...props}
+              view={{
+                kind: "count",
+                data: countView(data),
+                ingredients: ingredients.map(countIngredient),
+                isOwner: true,
+              }}
+            />
+          );
         }
         const sessions = await k.listCountSessions();
         return (
@@ -256,7 +279,7 @@ async function purchasing({ kitchen: k, stockName }: Service<"purchasing">, scre
       <>
         {nav}
         {write ? (
-          <Workflow {...props} view={{ kind: "suppliers", data }} />
+          <Workflow {...props} view={{ kind: "suppliers", data: supplierView(data) }} />
         ) : (
           grid(
             "Suppliers",
@@ -312,8 +335,8 @@ async function purchasing({ kitchen: k, stockName }: Service<"purchasing">, scre
             {...props}
             view={{
               kind: "order",
-              detail: detail ? { order: detail.order, items: detail.items } : null,
-              options: await k.purchaseOrderOptions(),
+              detail: detail ? orderView(detail) : null,
+              options: orderOptions(await k.purchaseOrderOptions()),
               receiptId: randomUUID(),
             }}
           />
@@ -331,9 +354,7 @@ async function recipes(
   if (write) {
     const allowIngredient = modules.includes("inventory");
     const stock = (await kitchen.listIngredients(false)).map((row) =>
-      allowIngredient
-        ? row
-        : { ...row, quantity: null, packages: null, par: null, reorder: null, suppliers: null },
+      recipeIngredient(row, allowIngredient),
     );
     return (
       <Workflow
@@ -341,7 +362,7 @@ async function recipes(
         path={path}
         preferredUnits={presentation?.preferredUnits}
         cardSize={presentation?.print.cardSize}
-        view={{ kind: "recipes", cards, categories, stock, allowIngredient }}
+        view={{ kind: "recipes", cards: cards.map(cardView), categories, stock, allowIngredient }}
       />
     );
   }
@@ -885,6 +906,56 @@ function methods<T extends object>(adapter: T, ...names: (keyof T & string)[]) {
     if (typeof adapter?.[name] !== "function") throw Error("Missing module method: " + name);
 }
 
+// Configuration families can be shared without sharing service methods or authorization.
+function validateOptions(key: DashboardModule, service: Service<DashboardModule>) {
+  switch (moduleRegistry[key].configuration) {
+    case "none":
+      return;
+    case "stock":
+      if (
+        !("stockName" in service) ||
+        typeof service.stockName !== "string" ||
+        !service.stockName.trim()
+      )
+        throw Error("Missing stock label");
+      return;
+    case "categories": {
+      if (!("categories" in service)) throw Error("Invalid recipe categories");
+      const { categories } = service;
+      if (
+        !Array.isArray(categories) ||
+        !categories.length ||
+        categories.some(
+          (c) => typeof c !== "string" || c.trim() !== c || c.length > 60 || !/^[a-z]/i.test(c),
+        ) ||
+        new Set(categories.map((c) => c[0]!.toUpperCase())).size !== categories.length
+      )
+        throw Error("Invalid recipe categories");
+      return;
+    }
+    case "listings": {
+      if (!("prefix" in service) || !("sizes" in service)) throw Error("Invalid listing settings");
+      const { prefix, sizes } = service;
+      if (typeof prefix !== "string" || !/^[a-z][a-z0-9-]{0,43}$/.test(prefix))
+        throw Error("Invalid product prefix");
+      if (
+        !sizes ||
+        Array.isArray(sizes) ||
+        !Object.keys(sizes).length ||
+        Object.entries(sizes).some(
+          ([n, label]) =>
+            !/^[1-9]\d{0,5}$/.test(n) ||
+            typeof label !== "string" ||
+            !label.trim() ||
+            label.length > 80,
+        )
+      )
+        throw Error("Invalid package sizes");
+      return;
+    }
+  }
+}
+
 /** Run once per deployment configuration, before accepting requests. No adapter is invoked except routing. */
 export function configureModules(
   config: DashboardConfig,
@@ -894,14 +965,14 @@ export function configureModules(
   const dashboard = configureDashboard(config, routes, services);
   const modules = dashboard.links.map((link) => link.module);
   for (const key of modules) {
+    validateOptions(key, services[key]!);
     switch (key) {
       case "overview":
         methods(services.overview, "metrics");
         break;
       case "inventory":
       case "purchasing": {
-        const { kitchen, stockName } = services[key]!;
-        if (typeof stockName !== "string" || !stockName.trim()) throw Error("Missing stock label");
+        const { kitchen } = services[key]!;
         if (key === "inventory")
           methods(
             kitchen,
@@ -942,17 +1013,8 @@ export function configureModules(
         break;
       }
       case "recipes": {
-        const { kitchen, categories } = services.recipes!;
+        const { kitchen } = services.recipes!;
         methods(kitchen, "listCards", "listIngredients", "readPhoto", "saveCard");
-        if (
-          !Array.isArray(categories) ||
-          !categories.length ||
-          categories.some(
-            (c) => typeof c !== "string" || c.trim() !== c || c.length > 60 || !/^[a-z]/i.test(c),
-          ) ||
-          new Set(categories.map((c) => c[0]!.toUpperCase())).size !== categories.length
-        )
-          throw Error("Invalid recipe categories");
         break;
       }
       case "costing":
@@ -964,24 +1026,9 @@ export function configureModules(
         }
         break;
       case "catalog": {
-        const { store, kitchen, prefix, sizes } = services.catalog!;
+        const { store, kitchen } = services.catalog!;
         methods(store, "list", "save", "change");
         methods(kitchen, "listCards", "listIngredients");
-        if (typeof prefix !== "string" || !/^[a-z][a-z0-9-]{0,43}$/.test(prefix))
-          throw Error("Invalid product prefix");
-        if (
-          !sizes ||
-          Array.isArray(sizes) ||
-          !Object.keys(sizes).length ||
-          Object.entries(sizes).some(
-            ([n, label]) =>
-              !/^[1-9]\d{0,5}$/.test(n) ||
-              typeof label !== "string" ||
-              !label.trim() ||
-              label.length > 80,
-          )
-        )
-          throw Error("Invalid package sizes");
         break;
       }
       case "production":

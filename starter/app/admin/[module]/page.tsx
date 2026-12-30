@@ -1,8 +1,14 @@
 import { notFound } from "next/navigation";
+import { isModule, moduleRegistry } from "@sabersams/culina-admin/registry";
 import { dashboard } from "../../../lib/host.ts";
+import { frameworkVersion } from "../../../lib/version.ts";
 import { dispatch } from "../actions.ts";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export async function generateMetadata({ params }: { params: Promise<{ module: string }> }) {
+  const { module } = await params;
+  return { title: isModule(module) ? moduleRegistry[module].label + " · Dashboard" : "Dashboard" };
+}
 export default async function Page({
   params,
   searchParams,
@@ -16,6 +22,7 @@ export default async function Page({
     <>
       {page}
       <div className="admin-exit">
+        <small>{`Culina ${frameworkVersion}`}</small>
         <a href="/">Storefront</a>
         <form method="post" action="/auth/logout">
           <button type="submit">Sign out</button>

@@ -1,147 +1,102 @@
 import type { BusinessDashboardSettings } from "@sabersams/culina-dashboard/server";
-import type { Installation } from "@sabersams/culina-db/installation";
+import { storagePlan } from "./configuration.ts";
+import { integrationUrl } from "./deployment.mjs";
+import { endpoint, installationId } from "./installation.ts";
+import {
+  parseBusinessSettings,
+  upgradeBusinessSettings,
+  type BusinessSettings,
+} from "./business-settings.ts";
+import {
+  canonicalOrigin,
+  developmentAccent,
+  hosted,
+  legacyPreferences,
+  oauthEndpoints,
+  pattern,
+  requireProduction,
+  value,
+} from "./environment.ts";
 
-const env = process.env;
-function value(key: string, fallback?: string, max = 120) {
-  const result = env[key] ?? fallback ?? "";
-  if (
-    !result.trim() ||
-    result.length > max ||
-    [...result].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)
-  )
-    throw Error("Missing or invalid configuration: " + key);
-  return result.trim();
-}
-function pattern(key: string, regex: RegExp, fallback?: string) {
-  const result = value(key, fallback);
-  if (!regex.test(result)) throw Error("Invalid configuration: " + key);
-  return result;
-}
-// Vercel exposes the production domain in previews too. Never use it as proof of environment.
-export function requireProduction() {
-  if (
-    env.VERCEL !== "1" ||
-    env.VERCEL_ENV !== "production" ||
-    (env.VERCEL_TARGET_ENV !== undefined && env.VERCEL_TARGET_ENV !== "production")
-  )
-    throw Error("Enable Vercel system variables and deploy the persistent starter to Production");
-  if (env.MIGRATION_DATABASE_URL || env.OWNER_GITHUB_ID || env.ALLOW_SYNTHETIC_SEED)
-    throw Error("Remove operator credentials and seed settings from Vercel");
-}
-
-function hosted() {
-  return [
-    "VERCEL",
-    "VERCEL_ENV",
-    "VERCEL_TARGET_ENV",
-    "VERCEL_PROJECT_PRODUCTION_URL",
-    "VERCEL_URL",
-  ].some((key) => env[key] !== undefined);
+/** Bootstrap explicitly. A missing or invalid saved record must never restore defaults. */
+export function resolveBusinessSettings(source: "bootstrap" | { stored: unknown }) {
+  const settings =
+    source === "bootstrap"
+      ? upgradeBusinessSettings(legacyPreferences())
+      : parseBusinessSettings(source.stored);
+  const accent = developmentAccent();
+  if (accent === undefined) return settings;
+  return parseBusinessSettings({ ...settings, theme: { ...settings.theme, accent } });
 }
 
-function canonicalOrigin() {
-  const vercel = hosted();
-  if (vercel) requireProduction();
-  const domain = env.VERCEL_PROJECT_PRODUCTION_URL;
-  const origin = value("APP_ORIGIN", vercel && domain ? "https://" + domain : undefined, 500);
-  let url: URL;
-  try {
-    url = new URL(origin);
-  } catch {
-    throw Error("Invalid application origin");
-  }
-  if (
-    url.origin !== origin ||
-    (url.protocol !== "https:" &&
-      !(
-        !vercel &&
-        url.protocol === "http:" &&
-        ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-      ))
-  )
-    throw Error("APP_ORIGIN must be canonical HTTPS (HTTP only on loopback)");
-  return origin;
-}
-
-export function publicConfig() {
+export function publicConfig(stored: BusinessSettings) {
   const origin = canonicalOrigin();
-  const timeZone = value("BUSINESS_TIME_ZONE", "America/Los_Angeles");
-  new Intl.DateTimeFormat("en-US", { timeZone });
-  const name = value("BUSINESS_NAME", "Willow Kitchen");
-  const category = pattern("RECIPE_CATEGORY", /^[A-Za-z][A-Za-z -]{0,59}$/, "Meals");
-  const locationId = pattern("STOCK_LOCATION", /^[a-z][a-z0-9_-]{0,62}$/, "prep");
-  const accent = pattern("BUSINESS_ACCENT", /^#[0-9a-f]{6}$/i, "#146452");
-  const modules = [
-    "overview",
-    "inventory",
-    "purchasing",
-    "recipes",
-    "costing",
-    "production",
-    "catalog",
-  ] as const;
+  const business = resolveBusinessSettings({ stored });
+  const { name, category, timeZone, primaryLocationId: locationId, enabledModules } = business;
   const settings: BusinessDashboardSettings = {
     name,
-    enabledModules: modules,
+    enabledModules,
     roles: ["owner", "manager", "employee"],
-    theme: { accent },
+    theme: business.theme,
     timeZone,
-    locale: "en-US",
+    locale: business.locale,
+    preferredUnits: business.preferredUnits,
+    print: business.print,
+    ...(business.logo ? { logo: business.logo } : {}),
   };
-  const plan: Installation = { locationId, schema: "operations", modules };
+  const plan = storagePlan(business);
   return {
     origin,
     timeZone,
     name,
     category,
     locationId,
-    accent,
+    accent: business.theme.accent,
+    storefrontTheme: {
+      ...(business.website.preset ? { preset: business.website.preset } : {}),
+      tokens: {
+        accent: business.theme.accent,
+        ...(business.branding
+          ? { paper: business.branding.paper, heading: business.branding.heading }
+          : {}),
+      },
+    },
+    publicLogo: business.branding?.logo,
+    publicHero: business.branding?.hero,
     settings,
     plan,
-    description: value("BUSINESS_DESCRIPTION", "Seasonal meals and market favorites.", 300),
-    stockName: value("STOCK_NAME", "Prep room"),
+    navigation: business.navigation,
+    listings: business.website.listings,
+    description:
+      business.website.published === null
+        ? ""
+        : (business.website.published?.description ?? business.website.description),
+    homepage: business.website.published ?? undefined,
+    stockName: business.locations.find((location) => location.id === locationId)!.name,
     sizes: { 1: "Single", 2: "Pair" },
   };
 }
+
 export function databaseUrl(key: "DATABASE_URL" | "MIGRATION_DATABASE_URL") {
-  if (hosted()) {
-    requireProduction();
-    if (key === "MIGRATION_DATABASE_URL") throw Error("Migrations are operator-only");
-  }
-  const raw = value(key, undefined, 4000);
-  const url = new URL(raw);
-  if (
-    !["postgres:", "postgresql:"].includes(url.protocol) ||
-    !url.username ||
-    !url.hostname ||
-    !url.password ||
-    url.pathname.length < 2 ||
-    url.hash
-  )
-    throw Error("Invalid PostgreSQL connection: " + key);
-  // Never disable TLS on a remote connection. pg verifies certificates with verify-full.
-  if (
-    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
-    url.searchParams.get("sslmode") !== "verify-full"
-  )
-    throw Error("Remote connections require sslmode=verify-full");
-  if (
-    url.searchParams.has("options") ||
-    url.searchParams.has("sslcert") ||
-    url.searchParams.has("sslkey") ||
-    url.searchParams.has("sslrootcert")
-  )
-    throw Error("Unsupported connection parameters");
+  const vercel = hosted();
+  if (vercel && key === "MIGRATION_DATABASE_URL") throw Error("Migrations are operator-only");
+  const linked = vercel
+    ? requireProduction()
+    : key === "DATABASE_URL" &&
+        (process.env.DATABASE_URL_UNPOOLED || process.env.CULINA_NEON_PREFIX)
+      ? integrationUrl()
+      : undefined;
+  if (linked) installationId();
+  const raw = linked ?? value(key, undefined, 4000);
+  endpoint(raw);
   return raw;
 }
 export function authConfig() {
-  const origin = publicConfig().origin;
   return {
+    ...oauthEndpoints(),
     clientId: value("GITHUB_CLIENT_ID"),
     clientSecret: value("GITHUB_CLIENT_SECRET"),
     key: Buffer.from(pattern("SESSION_KEY", /^[a-f0-9]{64}$/i), "hex"),
-    origin,
-    callback: origin + "/auth/callback",
   };
 }
 export function ownerId() {

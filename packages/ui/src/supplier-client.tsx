@@ -1,8 +1,9 @@
 /** Edits supplier contacts, availability, SKUs and preferred ingredient sources. */
 "use client";
 import { useActionState, useState } from "react";
+import { useEditorFocus } from "./editor-focus.js";
 import type { Supplier, SupplierCatalogItem } from "@sabersams/culina-kitchen";
-import { Field, DataTable, type FormAction } from "./controls.js";
+import { Field, TableRegion, type FormAction } from "./controls.js";
 // Bind authorized host callbacks once at module scope so draft state survives rerenders.
 export function bindSupplierClient({
   saveSupplier,
@@ -113,6 +114,7 @@ export function bindSupplierClient({
         ),
     );
     const editing = suppliers.find((s) => s.id === selected);
+    const { heading, remember } = useEditorFocus(editing?.id ?? null);
     return (
       <>
         <section className="admin-metrics">
@@ -132,7 +134,9 @@ export function bindSupplierClient({
           </div>
         </section>
         <section className="admin-card">
-          <h2>{editing ? "Edit supplier" : "Add supplier"}</h2>
+          <h2 ref={heading} tabIndex={-1}>
+            {editing ? "Edit supplier" : "Add supplier"}
+          </h2>
           <p>
             Contact information is internal to the admin console. Supplier names must be unique.
           </p>
@@ -162,62 +166,65 @@ export function bindSupplierClient({
               Show inactive suppliers
             </label>
           </div>
-          <div className="admin-table">
-            <DataTable>
-              <thead>
-                <tr>
-                  <th>Supplier</th>
-                  <th>Contact</th>
-                  <th>Email</th>
-                  <th>Phone</th>
-                  <th>Delivery</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((s) => (
-                  <tr key={s.id}>
-                    <td>
-                      <strong>{s.name}</strong>
-                      {s.website && (
-                        <div>
-                          <a href={s.website} target="_blank" rel="noopener noreferrer">
-                            Website
-                          </a>
-                        </div>
-                      )}
-                      {s.notes && <small>{s.notes}</small>}
-                    </td>
-                    <td>{s.contact_name || "—"}</td>
-                    <td>{s.email ? <a href={`mailto:${s.email}`}>{s.email}</a> : "—"}</td>
-                    <td>{s.phone || "—"}</td>
-                    <td>{s.delivery_notes || "—"}</td>
-                    <td>{s.active ? "Active" : "Inactive"}</td>
-                    <td>
+          <TableRegion caption="Supplier contacts and status">
+            <thead>
+              <tr>
+                <th scope="col">Supplier</th>
+                <th scope="col">Contact</th>
+                <th scope="col">Email</th>
+                <th scope="col">Phone</th>
+                <th scope="col">Delivery</th>
+                <th scope="col">Status</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((s) => (
+                <tr key={s.id}>
+                  <td>
+                    <strong>{s.name}</strong>
+                    {s.website && (
+                      <div>
+                        <a href={s.website} target="_blank" rel="noopener noreferrer">
+                          Website
+                        </a>
+                      </div>
+                    )}
+                    {s.notes && <small>{s.notes}</small>}
+                  </td>
+                  <td>{s.contact_name || "—"}</td>
+                  <td>{s.email ? <a href={`mailto:${s.email}`}>{s.email}</a> : "—"}</td>
+                  <td>{s.phone || "—"}</td>
+                  <td>{s.delivery_notes || "—"}</td>
+                  <td>{s.active ? "Active" : "Inactive"}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="admin-secondary"
+                      aria-label={"Edit " + s.name}
+                      onClick={(event) => {
+                        remember(event.currentTarget, s.id);
+                        setSelected(s.id);
+                      }}
+                    >
+                      Edit
+                    </button>
+                    <form action={setSupplierActive}>
+                      <Field type="hidden" name="id" value={s.id} />
+                      <Field type="hidden" name="active" value={String(!s.active)} />
                       <button
-                        type="button"
+                        type="submit"
                         className="admin-secondary"
-                        onClick={() => {
-                          setSelected(s.id);
-                          window.scrollTo({ top: 0, behavior: "smooth" });
-                        }}
+                        aria-label={(s.active ? "Deactivate " : "Reactivate ") + s.name}
                       >
-                        Edit
+                        {s.active ? "Deactivate" : "Reactivate"}
                       </button>
-                      <form action={setSupplierActive}>
-                        <Field type="hidden" name="id" value={s.id} />
-                        <Field type="hidden" name="active" value={String(!s.active)} />
-                        <button type="submit" className="admin-secondary">
-                          {s.active ? "Deactivate" : "Reactivate"}
-                        </button>
-                      </form>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-          </div>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </TableRegion>
           {rows.length === 0 && <p>No suppliers match your filters.</p>}
         </section>
         <section className="admin-card">
@@ -283,26 +290,24 @@ export function bindSupplierClient({
             </button>
             {prefState.message && <p role="status">{prefState.message}</p>}
           </form>
-          <div className="admin-table">
-            <DataTable>
-              <thead>
-                <tr>
-                  <th>Ingredient</th>
-                  <th>Unit</th>
-                  <th>Preferred supplier</th>
+          <TableRegion caption="Preferred suppliers by ingredient">
+            <thead>
+              <tr>
+                <th scope="col">Ingredient</th>
+                <th scope="col">Unit</th>
+                <th scope="col">Preferred supplier</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ingredients.map((i) => (
+                <tr key={i.id}>
+                  <td>{i.name}</td>
+                  <td>{i.unit}</td>
+                  <td>{i.preferred_supplier_name ?? "Not selected"}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {ingredients.map((i) => (
-                  <tr key={i.id}>
-                    <td>{i.name}</td>
-                    <td>{i.unit}</td>
-                    <td>{i.preferred_supplier_name ?? "Not selected"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-          </div>
+              ))}
+            </tbody>
+          </TableRegion>
         </section>
       </>
     );

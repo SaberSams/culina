@@ -46,22 +46,23 @@ export function exportStarter(destination) {
     return { cwd, manifest: read(join(cwd, "package.json")) };
   });
   for (const { cwd, manifest: pkg } of locals) {
-    if (manifest.dependencies[pkg.name] !== archiveSpec(pkg) || !existsSync(join(cwd, "dist")))
+    if (manifest.dependencies[pkg.name] !== pkg.version || !existsSync(join(cwd, "dist")))
       throw Error("Build all packages and align the exact starter pins first");
+    // Only the independent copy consumes archives. Keep the workspace manifest intact.
+    manifest.dependencies[pkg.name] = archiveSpec(pkg);
   }
   mkdirSync(target);
   try {
     cpSync(join(root, "LICENSE"), join(target, "LICENSE"));
+    writeFileSync(join(target, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
+    cpSync(join(root, "scripts/standalone/package-lock.json"), join(target, "package-lock.json"));
     // Copy only known source paths (never local .env, .npmrc, .next, node_modules or secrets).
     for (const entry of [
       "app",
       "lib",
       "scripts",
-      "package.json",
-      "package-lock.json",
       "tsconfig.json",
       "next.config.mjs",
-      "vercel.json",
       ".env.example",
       ".gitignore",
       "README.md",
@@ -78,6 +79,7 @@ export function exportStarter(destination) {
           );
         },
       });
+    cpSync(join(root, "scripts/standalone/vercel.json"), join(target, "vercel.json"));
     const archives = join(target, "culina-packages");
     mkdirSync(archives);
     const lock = read(join(target, "package-lock.json"));

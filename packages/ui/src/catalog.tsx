@@ -1,10 +1,11 @@
 /** Provides a searchable active and archived catalog with one ingredient editor at a time. */
 "use client";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type Ref } from "react";
+import { useEditorFocus } from "./editor-focus.js";
 import type { IngredientRow } from "@sabersams/culina-kitchen";
 import { compatibleUnits } from "@sabersams/culina-core/units";
 import { unitOptions } from "./unit-options.js";
-import { Field, DataTable } from "./controls.js";
+import { Field, TableRegion } from "./controls.js";
 // Bind authorized host callbacks once at module scope so draft state survives rerenders.
 export function bindCatalog({
   changeIngredient,
@@ -30,6 +31,7 @@ export function bindCatalog({
     const [query, setQuery] = useState("");
     const [archived, setArchived] = useState(false);
     const [edit, setEdit] = useState<string | null>(null);
+    const { heading } = useEditorFocus(edit);
     const [notice, setNotice] = useState("");
     const item = rows.find((i) => i.id === edit);
     const matches = rows.filter(
@@ -43,12 +45,12 @@ export function bindCatalog({
     function open(id: string | null) {
       setNotice("");
       setEdit(id);
-      window.scrollTo({ top: 0 });
     }
     if (edit !== null && (edit === "" || item))
       return (
         <Editor
           key={edit}
+          heading={heading}
           recipes={recipes}
           purchasing={purchasing}
           item={item}
@@ -73,7 +75,7 @@ export function bindCatalog({
     return (
       <section className="admin-card">
         <div className="admin-section-heading">
-          <h2>
+          <h2 ref={heading} tabIndex={-1}>
             {archived ? "Archived" : "Active"} ingredients · {matches.length}
           </h2>
           <button className="admin-primary" onClick={() => open("")}>
@@ -114,45 +116,43 @@ export function bindCatalog({
           </label>
         </div>
         {matches.length ? (
-          <div className="admin-table">
-            <DataTable>
-              <thead>
-                <tr>
-                  <th>Ingredient</th>
-                  <th>Category</th>
-                  <th>Par</th>
-                  <th>Reorder at</th>
-                  <th>Allergens</th>
-                  <th>Review</th>
+          <TableRegion caption="Stock targets and allergen review">
+            <thead>
+              <tr>
+                <th scope="col">Ingredient</th>
+                <th scope="col">Category</th>
+                <th scope="col">Par</th>
+                <th scope="col">Reorder at</th>
+                <th scope="col">Allergens</th>
+                <th scope="col">Review</th>
+              </tr>
+            </thead>
+            <tbody>
+              {matches.map((i) => (
+                <tr key={i.id}>
+                  <td>
+                    <strong>{i.name}</strong>
+                  </td>
+                  <td>{i.category}</td>
+                  <td>{i.par === null ? "—" : i.par + " " + i.preferred_unit}</td>
+                  <td>{i.reorder === null ? "—" : i.reorder + " " + i.preferred_unit}</td>
+                  <td>
+                    {i.allergens.join(", ") || "None listed"} ·{" "}
+                    {i.allergens_verified ? "Verified" : "Unverified"}
+                  </td>
+                  <td>
+                    <button
+                      className="admin-secondary"
+                      aria-label={(archived ? "Review " : "Edit ") + i.name}
+                      onClick={() => open(i.id)}
+                    >
+                      {archived ? "Review" : "Edit"}
+                    </button>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {matches.map((i) => (
-                  <tr key={i.id}>
-                    <td>
-                      <strong>{i.name}</strong>
-                    </td>
-                    <td>{i.category}</td>
-                    <td>{i.par === null ? "—" : i.par + " " + i.preferred_unit}</td>
-                    <td>{i.reorder === null ? "—" : i.reorder + " " + i.preferred_unit}</td>
-                    <td>
-                      {i.allergens.join(", ") || "None listed"} ·{" "}
-                      {i.allergens_verified ? "Verified" : "Unverified"}
-                    </td>
-                    <td>
-                      <button
-                        className="admin-secondary"
-                        aria-label={"Review " + i.name}
-                        onClick={() => open(i.id)}
-                      >
-                        {archived ? "Review" : "Edit"}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-          </div>
+              ))}
+            </tbody>
+          </TableRegion>
         ) : (
           <p>No ingredients in this view.</p>
         )}
@@ -161,6 +161,7 @@ export function bindCatalog({
   }
 
   function Editor({
+    heading,
     recipes,
     purchasing,
     item,
@@ -172,6 +173,7 @@ export function bindCatalog({
     recipes: boolean;
     purchasing: boolean;
     categories: string[];
+    heading: Ref<HTMLHeadingElement>;
     cancel: () => void;
     saved: (intent: string) => void;
   }) {
@@ -210,7 +212,9 @@ export function bindCatalog({
       <>
         <section className="admin-card">
           <div className="admin-section-heading">
-            <h2>{item?.name ?? "New ingredient"}</h2>
+            <h2 ref={heading} tabIndex={-1}>
+              {item?.name ?? "New ingredient"}
+            </h2>
             <button className="admin-secondary" disabled={pending} onClick={cancel}>
               Back to ingredients
             </button>
@@ -364,7 +368,7 @@ export function bindCatalog({
             {purchasing && <p>Suppliers · {item.suppliers || "None active"}</p>}
             <p>Containers · {item.packages || "None active"}</p>
             {!item.archived && (
-              <nav className="admin-top-links">
+              <nav className="admin-top-links" aria-label="Related ingredient records">
                 {purchasing && (
                   <a href={"/admin/suppliers?ingredient=" + encodeURIComponent(item.id) + "#links"}>
                     Manage suppliers

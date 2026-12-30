@@ -1,0 +1,138 @@
+.owner-settings {
+  display: grid;
+  gap: 1.25rem;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  grid-template-columns: minmax(0, 1fr);
+}
+.owner-settings .fields {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.owner-settings :is(form, fieldset, label) {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.owner-settings :is(a, button, legend, label) {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.owner-settings fieldset {
+  border: 1px solid #a7bdb4;
+  border-radius: 0.6rem;
+  padding: 1rem;
+}
+.owner-settings :is(input:not([type="checkbox"]), select, textarea, button) {
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 46px;
+  padding: 0.5rem;
+  border: 1px solid #58736a;
+  border-radius: 0.4rem;
+}
+.owner-settings button {
+  background: #164537;
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+}
+.owner-settings :is(.choice, a) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 46px;
+  padding-inline: 0.4rem;
+}
+.owner-settings input[type="checkbox"] {
+  flex: none;
+  width: 1.35rem;
+  height: 1.35rem;
+}
+.owner-settings [tabindex="-1"] {
+  scroll-margin-block: 1rem;
+}
+.owner-settings a {
+  color: #164537;
+  font-weight: 700;
+}
+.owner-settings .theme-choice {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 1rem;
+  border: 1px solid #a7bdb4;
+  border-radius: 0.6rem;
+  background: white;
+  text-decoration: none;
+}
+.theme-choice strong {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.theme-choice span {
+  font-weight: 400;
+}
+.owner-settings .theme-choice:hover {
+  background: #e6f6ed;
+}
+.owner-settings :focus-visible,
+.owner-settings #feedback:focus {
+  outline: 3px solid #1556be;
+  outline-offset: 2px;
+}
+.owner-settings #feedback {
+  padding: 1rem;
+  background: #e6f6ed;
+  color: #173730;
+}
+.owner-settings #feedback[role="alert"] {
+  background: #fff1d6;
+}
+.owner-settings .brand-editor {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding: 1rem;
+  background: white;
+  border: 1px solid #a7bdb4;
+  border-radius: 0.6rem;
+}
+.brand-editor img {
+  max-width: 100%;
+  max-height: 12rem;
+  object-fit: contain;
+}
+.brand-editor form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.brand-editor input[type="file"] {
+  overflow: hidden;
+}
+.brand-editor form + form {
+  border-top: 1px solid #a7bdb4;
+  padding-top: 0.5rem;
+}
+.brand-editor form + form button {
+  background: #812927;
+}
+.owner-settings legend {
+  font-weight: 700;
+}
+.website-preview {
+  padding: 1rem clamp(1rem, 6vw, 6rem);
+  background: #e6f6ed;
+  color: #173730;
+  font-family: system-ui, sans-serif;
+  gap: 0.35rem;
+}
+.website-preview form {
+  max-width: 32rem;
+}

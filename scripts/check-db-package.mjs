@@ -110,11 +110,24 @@ try {
     check.outputFiles[0].text,
     /CREATE TABLE|CREATE SCHEMA|pg_advisory_xact_lock|node:crypto/,
   );
-  const { checkInstallation } = await import(pathToFileURL(startup).href);
+  const { checkInstallation, InstallationError } = await import(pathToFileURL(startup).href);
   const config = { schema: "operations", locationId: "prep", modules: ["overview", "production"] };
+  await assert.rejects(
+    provision(db, {
+      ownerGithubId: "42",
+      locationName: "Prep",
+      locationId: "prep",
+      deferOwner: "yes",
+    }),
+    /Invalid bootstrap settings/,
+  );
   await provision(db, { ownerGithubId: "42", locationName: "Prep", locationId: "prep" });
   await initializeModules(db, config);
   await checkInstallation(db, config);
+  await assert.rejects(
+    checkInstallation(db, { ...config, locationId: "other" }),
+    (error) => error instanceof InstallationError && error.state === "drifted",
+  );
   console.log(pack.id, "passed isolated offline install and schema setup");
 } finally {
   await db.close();
