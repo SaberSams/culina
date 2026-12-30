@@ -30,15 +30,30 @@ test("a pasted newline and an extra Enter leave setup waiting for the numeric ID
   const owner = prompts.ownerId();
   source.write("\r");
   await setImmediate();
-  assert.equal(output().match(/numeric GitHub ID:/g)?.length, 2);
-  source.write("username\r");
+  assert.equal(output().match(/numeric GitHub ID/g)?.length, 2);
+  source.write(url + "\r");
   await setImmediate();
   assert.match(output(), /api.github.com/);
   source.write("101\r");
   assert.equal(await owner, "101");
-  const answer = prompts.ask("Type yes: ");
+  const answer = prompts.confirm("Prepare", new URL(url), "101");
   source.write("no\r");
-  assert.equal(await answer, "no");
+  assert.equal(await answer, false);
+});
+
+test("the target stays visible above hidden input and a blank cannot confirm", async (t) => {
+  const { source, prompts, output } = terminal(t);
+  const result = prompts.confirm("Prepare", new URL(url), "101");
+  const prompt = "Type yes to proceed or no to cancel (hidden), then press Enter.\n";
+  assert.equal(
+    output(),
+    "\nPrepare\nDatabase: ep-test-pooler.us-east-2.aws.neon.tech/db\nGitHub ID: 101\n" + prompt,
+  );
+  source.write("\r");
+  await setImmediate();
+  assert.ok(output().endsWith(prompt + prompt));
+  source.write("yes\r");
+  assert.equal(await result, true);
 });
 
 test("invalid pasted URLs retry privately while a bad environment URL fails closed", async (t) => {
@@ -59,6 +74,6 @@ test("EOF or Ctrl+C interrupts pending input without supplying a default answer"
     const pending = prompts.ownerId();
     source.write(key);
     await assert.rejects(pending, /Input closed/);
-    await assert.rejects(prompts.ask("Type yes: "), /Input closed/);
+    await assert.rejects(prompts.ownerId(), /Input closed/);
   }
 });

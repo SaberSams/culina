@@ -21,17 +21,7 @@ async function confirmSetup(directory: string, authorize: boolean) {
     const action = authorize
       ? "Authorize first sign-in"
       : "Prepare logins and initialize the empty database or resume setup";
-    if (
-      (await prompts.ask(
-        action +
-          " at " +
-          target.hostname +
-          target.pathname +
-          " for GitHub ID " +
-          owner +
-          "? Type yes: ",
-      )) !== "yes"
-    ) {
+    if (!(await prompts.confirm(action, target, owner))) {
       console.log("Cancelled. No database changes.");
       return;
     }
