@@ -2,6 +2,10 @@
 
 Culina is a self-hostable Next.js application for managing inventory, purchasing, recipes, costing, production, public menus and market schedules. One repository supplies the application and its internal TypeScript workspaces. Each installation uses its own PostgreSQL database, GitHub OAuth app, origin and business settings.
 
+## Deploy on Vercel with Neon
+
+[Run managed installation in GitHub Actions](docs/managed-installation.md) to prepare an existing Neon database and configure Production without local credential files. Choose `install` for an empty database or `connect-existing` if you already completed `setup:neon`. Redeploy, then authorize your first GitHub sign-in. The workflow requires a protected GitHub environment and provider access.
+
 ## Run the platform
 
 From the repository root, install public dependencies and compile the persistent application.

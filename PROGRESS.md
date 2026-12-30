@@ -4,6 +4,10 @@
 
 Record meaningful changes in UTC. Use a revision or issue link when work spans sessions.
 
+## Managed Vercel and Neon installation
+
+2026-12-30 03:08 UTC · Follow-up to [provider validation](https://github.com/SaberSams/culina/issues/24) on [verified dev](https://github.com/SaberSams/culina/actions/runs/52652052617) at `fe9cd15`. [Managed installation](docs/managed-installation.md) moves provisioning and separate first-owner authorization to an explicitly dispatched workflow. Local npm returned HTTP 403. Thirteen focused provider, terminal and deployment tests passed with Node 24. Verify both app formats and the interrupted PostgreSQL setup in CI. Hosted API permissions, variable delivery and real OAuth still require a disposable provider rehearsal.
+
 ## Neon confirmation visibility
 
 2026-12-30 01:08 UTC · After [PR 64](https://github.com/SaberSams/culina/pull/64), a PowerShell transcript showed a URL at the ID prompt and cancellation without a visible summary. Print prompts on dedicated lines outside the line editor and hide every answer. Verify the target before typing yes. Test accidental URL entry, blank confirmation, cancellation and approval with synthetic inputs. Local registry access returned HTTP 403. Use CI for full checks and verify Windows Terminal separately.

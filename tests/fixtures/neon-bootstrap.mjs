@@ -15,6 +15,8 @@ const { loadPlan, runNeonSetup, exportRuntime } = await app("scripts/neon-setup.
 const { connection } = await app("lib/storage.ts");
 const { neonDirect } = await app("lib/neon.mjs");
 const { readiness } = await app("lib/readiness.ts");
+const { managedDatabase } = await app("scripts/managed-database.ts");
+const { roleNames } = await app("scripts/neon-setup.ts");
 const name = "linked_" + randomBytes(8).toString("hex");
 const role = name + "_owner";
 const secret = randomBytes(24).toString("hex");
@@ -33,11 +35,13 @@ const admin = neonDirect(
 const initial = loadPlan(directory, "101", admin);
 const runtime = new URL(initial.plan.DATABASE_URL).username;
 const operator = new URL(initial.plan.MIGRATION_DATABASE_URL).username;
+const fresh = name + "_managed";
+const pair = roleNames(fresh);
 const connections = [];
-const connect = (raw) => {
+const loopback = (raw, expected) => {
   const url = new URL(raw);
   assert.equal(url.hostname, host);
-  assert.equal(url.pathname, "/" + name);
+  assert.equal(url.pathname, "/" + expected);
   assert.equal(url.searchParams.get("sslmode"), "verify-full");
   connections.push(url.username);
   url.hostname = "127.0.0.1";
@@ -45,6 +49,103 @@ const connect = (raw) => {
   url.search = "";
   return connection(url.href);
 };
+const connect = (raw) => loopback(raw, name);
+
+async function managedChecks() {
+  const target = {
+    operation: "connect-existing",
+    database: name,
+    owner: "101",
+    scope: "a".repeat(64),
+  };
+  const existing = async (login) => {
+    if (login === "neondb_owner") return admin;
+    assert.ok([operator, runtime].includes(login));
+    return new URL(
+      login === runtime ? initial.plan.DATABASE_URL : initial.plan.MIGRATION_DATABASE_URL,
+    );
+  };
+  const attach = (config) =>
+    managedDatabase(
+      connect,
+      config,
+      existing,
+      () => {},
+      () => {},
+    );
+  await assert.rejects(attach({ ...target, owner: "102" }), /Unknown installation/);
+  const adopted = await attach(target);
+  assert.ok(adopted.CULINA_INSTALLATION_ID === initial.plan.CULINA_INSTALLATION_ID);
+  assert.ok(adopted.DATABASE_URL === initial.plan.DATABASE_URL);
+  await assert.rejects(attach({ ...target, scope: "b".repeat(64) }), /binding mismatch/);
+  await attach({ ...target, operation: "authorize-owner" });
+
+  // Disposable provider double. Mirror the bound role inputs for this loopback
+  // database so a new runner can retrieve the same credentials after a commit.
+  await service.query("CREATE DATABASE " + fresh + " OWNER " + role);
+  const generated = new Map();
+  const account = new URL(admin);
+  account.pathname = "/" + fresh;
+  const lookup = async (login) => {
+    if (login === "neondb_owner") return account;
+    assert.ok(generated.has(login));
+    const url = new URL(account);
+    url.username = login;
+    url.password = generated.get(login);
+    return url;
+  };
+  const isolated = (url) => {
+    const pool = loopback(url, fresh);
+    pool.on("connect", (client) => {
+      const query = client.query.bind(client);
+      client.query = (text, params, ...rest) => {
+        if (typeof text === "string" && text.includes("set_config('culina.runtime_name'")) {
+          assert.equal(generated.size, 0);
+          generated.set(params[0], params[2]);
+          generated.set(params[1], params[3]);
+        }
+        return query(text, params, ...rest);
+      };
+    });
+    return pool;
+  };
+  const run = (operation, report = () => {}) =>
+    managedDatabase(
+      isolated,
+      { ...target, database: fresh, scope: "b".repeat(64), operation },
+      lookup,
+      report,
+      () => {},
+    );
+  await assert.rejects(run("authorize-owner"), /Missing deployment binding/);
+  for (const stop of ["logins", "configured"]) {
+    await assert.rejects(
+      run("install", (stage) => {
+        if (stage === stop) throw Error("interrupted");
+      }),
+      /interrupted/,
+    );
+  }
+  const settings = await run("install");
+  assert.notEqual(settings.CULINA_INSTALLATION_ID, adopted.CULINA_INSTALLATION_ID);
+  const again = await run("install");
+  assert.ok(settings.CULINA_INSTALLATION_ID === again.CULINA_INSTALLATION_ID);
+  assert.ok(settings.DATABASE_URL === again.DATABASE_URL);
+  await assert.rejects(run("upgrade"), /Resume initial setup/);
+  await run("authorize-owner");
+  const appPool = isolated(settings.DATABASE_URL);
+  try {
+    const check = await appPool.query(
+      "SELECT has_schema_privilege('culina_managed','USAGE') AS exposed, owner_pending, claim_id IS NOT NULL AS issued FROM culina_setup.installation",
+    );
+    assert.deepEqual(check.rows, [{ exposed: false, owner_pending: true, issued: true }]);
+  } finally {
+    await appPool.end();
+  }
+  console.log(
+    "Managed setup passed with existing and fresh databases, interruptions, isolation and authorization.",
+  );
+}
 await service.connect();
 try {
   await service.query(
@@ -92,13 +193,15 @@ try {
   delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
   await runNeonSetup(connect, loadPlan(directory, "101").plan, { kind: "authorize-owner" });
   assert.deepEqual(connections.slice(-2), [operator, runtime]);
+  await managedChecks();
   console.log(
     "Linked setup passed with generated roles, interruption, retry, hosted readiness and owner authorization.",
   );
 } finally {
   rmSync(directory, { recursive: true, force: true });
+  await service.query("DROP DATABASE IF EXISTS " + fresh + " WITH (FORCE)");
   await service.query("DROP DATABASE IF EXISTS " + name + " WITH (FORCE)");
-  for (const login of [runtime, operator, role]) {
+  for (const login of [runtime, operator, pair.runtime, pair.operator, role]) {
     assert.match(login, /^[a-z0-9_]+$/);
     await service.query("DROP ROLE IF EXISTS " + login);
   }

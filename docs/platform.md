@@ -15,7 +15,7 @@ This builds shared code before the Next.js Webpack build. The platform consumes 
 
 ## Configure an installation
 
-For a new Neon installation, follow [linked database setup](vercel-neon.md#use-the-linked-neon-database). It generates and verifies both database logins in the existing empty database. The following procedure is for manual installations.
+For Vercel and Neon, choose [managed installation](managed-installation.md) through a protected GitHub environment or [linked database setup](vercel-neon.md#use-the-linked-neon-database) on a trusted computer. Both use the same operator checkpoints and restricted runtime. The following procedure is for manual installations.
 
 1. Use a separate empty PostgreSQL database with an operator login and a different restricted runtime login. See the [database setup and role example](../starter/README.md#database-and-authentication). For remote connections require certificate verification with `sslmode=verify-full`. Confirm both logins target the intended database and branch. A matching database name alone is insufficient.
 2. Copy [the example](../starter/.env.example) to `starter/.env.local` for local development only. Generate a UUID once with `node -p "require('node:crypto').randomUUID()"`. Save it as `CULINA_INSTALLATION_ID` in the protected runtime settings and use the same value in the operator shell. Keep it with your backup inventory. Use `APP_ORIGIN=http://localhost:3000` locally. Set your own identity, description, color, time zone, category and stock settings. Example branding is fictional. Keep the primary stock ID aligned with the installation. The platform validates these [portable settings](business-configuration.md#portable-installation-settings) independently of the deployment credentials.

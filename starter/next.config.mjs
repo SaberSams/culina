@@ -1,7 +1,13 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const operatorKeys = ["MIGRATION_DATABASE_URL", "OWNER_GITHUB_ID", "ALLOW_SYNTHETIC_SEED"];
+const operatorKeys = [
+  "MIGRATION_DATABASE_URL",
+  "OWNER_GITHUB_ID",
+  "ALLOW_SYNTHETIC_SEED",
+  "CULINA_NEON_API_KEY",
+  "CULINA_VERCEL_TOKEN",
+];
 if (operatorKeys.some((key) => process.env[key]))
   throw Error("Remove operator credentials and seed settings before running Next.js");
 
