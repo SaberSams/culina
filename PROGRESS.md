@@ -4,6 +4,10 @@
 
 Record meaningful changes in UTC. Use a revision or issue link when work spans sessions.
 
+## Neon prompt recovery
+
+2026-12-30 01:03 UTC · Follow-up to [PR 63](https://github.com/SaberSams/culina/pull/63) on `05b981b`. Reproduced a blank ID ending setup after a pasted newline. Keep one terminal session and retry invalid interactive input before confirmation. Three prompt tests passed on Node 24, plus a synthetic terminal rehearsal through cancellation with database dependencies stubbed. Local npm returned HTTP 403, so run the complete checks in CI. Windows Terminal still needs a manual check.
+
 ## Linked Neon setup
 
 2026-12-29 23:24 UTC · Phase 30.5.1 extends [provider validation](https://github.com/SaberSams/culina/issues/24) from [verified dev](https://github.com/SaberSams/culina/actions/runs/52625408033) at `e8471ea`. The local setup command prepares the existing empty database and exports restricted settings. The starter checks matching integration aliases. Local npm returned HTTP 403. Forty-five focused tests passed with cached tools, including PGlite rollback and retry checks. The OAuth bundle test needs the clean CI install. Verify interrupted setup, first-owner authorization and both app formats on PostgreSQL 17 in CI. [Hosted verification](docs/vercel-neon.md#capacity-and-remaining-verification) still needs a disposable integration.
