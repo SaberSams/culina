@@ -231,7 +231,12 @@ test("workflow is dispatch-only, scoped and keeps provider keys out of Next and 
   assert.match(source, /environment: culina-production/);
   assert.doesNotMatch(source, /pull_request|push:|write:|upload-artifact/);
   assert.ok(source.indexOf("secrets.") > source.indexOf("npm run build"));
-  for (const key of ["CULINA_NEON_API_KEY", "CULINA_VERCEL_TOKEN"]) {
+  for (const key of [
+    "CULINA_NEON_API_KEY",
+    "CULINA_VERCEL_TOKEN",
+    "CULINA_NEON_CLIENT_SECRET",
+    "CULINA_VERCEL_CLIENT_SECRET",
+  ]) {
     for (const script of ["starter/scripts/vercel-build.ts", "apps/demo/vercel-build.mjs"]) {
       const r = spawnSync(process.execPath, ["--experimental-strip-types", script], {
         encoding: "utf8",

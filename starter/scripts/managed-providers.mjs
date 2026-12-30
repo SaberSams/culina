@@ -93,7 +93,7 @@ const operatorOnly = [
 
 // Read metadata only. Sensitive values cannot be read back, so recognize our
 // own writes by their project/installation fingerprint and never upsert.
-function inventory(response, prefix) {
+function inventory(response, prefix, integration) {
   const entries = Array.isArray(response) ? response : response.envs;
   if (!Array.isArray(entries) || response.pagination?.next) throw Error();
   const seen = new Map();
@@ -116,7 +116,9 @@ function inventory(response, prefix) {
       throw Error();
     if (
       runtime.includes(key) &&
-      (row.type !== "sensitive" || row.configurationId || !row.comment?.startsWith(prefix))
+      (row.type !== "sensitive" ||
+        (row.configurationId && row.configurationId !== integration) ||
+        !row.comment?.startsWith(prefix))
     )
       throw Error();
     seen.set(key, row);
@@ -148,21 +150,46 @@ const guidance = {
 };
 
 export async function runManaged(env, database, send = fetch, log = console.log) {
+  const step = "inputs";
+  try {
+    return await manageSelection(
+      target(env),
+      {
+        ref: env.GITHUB_REF,
+        sha: env.GITHUB_SHA,
+        vercelToken: env.CULINA_VERCEL_TOKEN,
+        neonToken: env.CULINA_NEON_API_KEY,
+      },
+      database,
+      send,
+      log,
+    );
+  } catch {
+    log("Culina managed setup stopped [" + step + "]. " + guidance[step]);
+    return false;
+  }
+}
+
+// Invoked only by isolated operators, after dispatch validation or provider consent.
+export async function manageSelection(selected, credentials, database, send, log) {
   let step = "inputs";
   try {
-    const selected = target(env);
+    const { ref, sha, vercelToken, neonToken, binding } = credentials;
     const { operation, repo, project, branch, owner, site, team } = selected;
     step = "project";
     const vercel = (path, body) =>
-      request(send, "https://api.vercel.com/" + path, env.CULINA_VERCEL_TOKEN, body);
-    const app = await vercel("v9/projects/" + site + "?slug=" + team);
+      request(send, "https://api.vercel.com/" + path, vercelToken, body);
+    const app = await vercel(
+      "v9/projects/" + site + (binding ? "?teamId=" + binding.accountId : "?slug=" + team),
+    );
     if (
       !/^prj_[a-zA-Z0-9]+$/.test(app.id) ||
       !/^team_[a-zA-Z0-9]+$/.test(app.accountId) ||
       app.name !== site ||
+      (binding && (app.id !== binding.id || app.accountId !== binding.accountId)) ||
       app.link?.type !== "github" ||
       String(app.link.repoId) !== repo ||
-      "refs/heads/" + app.link.productionBranch !== env.GITHUB_REF ||
+      "refs/heads/" + app.link.productionBranch !== ref ||
       app.rootDirectory !== "starter" ||
       app.autoExposeSystemEnvs === false
     )
@@ -179,12 +206,13 @@ export async function runManaged(env, database, send = fetch, log = console.log)
     );
     const prefix = "Culina v1 " + scope + " ";
     const path = "v10/projects/" + app.id + "/env?teamId=" + app.accountId;
-    const inspect = async () => inventory(await vercel(path + "&decrypt=false"), prefix);
+    const inspect = async () =>
+      inventory(await vercel(path + "&decrypt=false"), prefix, binding?.integration);
     step = "settings";
     const before = await inspect();
     if (operation === "check") {
       step = "database";
-      await connection(send, env.CULINA_NEON_API_KEY, selected, "neondb_owner");
+      await connection(send, neonToken, selected, "neondb_owner");
       log(
         "Project, Production settings and Neon connection metadata verified. No database connection or writes. Choose install for an empty database or connect-existing for setup:neon.",
       );
@@ -202,7 +230,8 @@ export async function runManaged(env, database, send = fetch, log = console.log)
         latest?.target !== "production" ||
         latest.state !== "READY" ||
         (latest.readySubstate && latest.readySubstate !== "PROMOTED") ||
-        (latest.gitSource?.sha ?? latest.meta?.githubCommitSha) !== env.GITHUB_SHA ||
+        (latest.gitSource?.sha ?? latest.meta?.githubCommitSha) !== sha ||
+        (binding && latest.uid !== binding.deployment && latest.id !== binding.deployment) ||
         ![...before.values()].every(
           (row) => Number(latest.createdAt) > Number(row.updatedAt ?? row.createdAt),
         )
@@ -213,7 +242,7 @@ export async function runManaged(env, database, send = fetch, log = console.log)
     step = "database";
     const settings = await database(
       { ...selected, scope },
-      (role) => connection(send, env.CULINA_NEON_API_KEY, selected, role),
+      (role) => connection(send, neonToken, selected, role),
       (stage) => {
         if (stage === "logins" || stage === "verification") step = stage;
         if (["core", "configured", "installed", "ready"].includes(stage))

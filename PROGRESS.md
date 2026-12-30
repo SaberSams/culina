@@ -4,6 +4,10 @@
 
 Record meaningful changes in UTC. Use a revision or issue link when work spans sessions.
 
+## Guided Vercel deployment
+
+2026-12-30 07:29 UTC · [Guided installer](docs/guided-deployment.md) on [verified dev](https://github.com/SaberSams/culina/actions/runs/52674711198) at `0e90c50`. Twenty local checks passed including both database choices and refusal of untrusted targets. Local npm returned HTTP 403 so the full check lacked ESLint. The Chromium launcher has no binary. Verify responsive layouts, both persistent hosts, PostgreSQL and the demos in CI. Provider registrations and a disposable hosted installation remain outstanding.
+
 ## Persistent project previews
 
 2026-12-30 03:28 UTC · [PR 66](https://github.com/SaberSams/culina/pull/66) passed [Culina CI](https://github.com/SaberSams/culina/actions/runs/52668954868) at `5043e01` but Vercel tried to build the persistent app in Preview. Reproduced the failure and added a Git Preview skip to both persistent configurations. Verify the skip, forced build protection, Production and the independent demo. Local npm returned HTTP 403.

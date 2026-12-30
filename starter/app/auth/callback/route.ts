@@ -42,7 +42,12 @@ export async function GET(request: NextRequest) {
     // Only the stage is reported. Never forward a provider error or database message.
   }
   const response = NextResponse.redirect(
-    origin + (session ? "/admin" : "/admin/sign-in?denied=1&reason=" + reason),
+    origin +
+      (session
+        ? session.claim === null
+          ? "/admin"
+          : "/admin/setup"
+        : "/admin/sign-in?denied=1&reason=" + reason),
     303,
   );
   response.cookies.set(cookieName("state"), "", cookieOptions(0));

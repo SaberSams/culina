@@ -395,7 +395,9 @@ async function verifyClaim(op, env, runtimeEnv, { get, beginLogin, login, denied
   const finish = await beginLogin();
   const competing = await beginLogin();
   const attempts = await Promise.all([finish("owner-code"), competing("owner-code")]);
-  const wins = attempts.filter((r) => r.headers.get("location") === env.APP_ORIGIN + "/admin");
+  const wins = attempts.filter(
+    (r) => r.headers.get("location") === env.APP_ORIGIN + "/admin/setup",
+  );
   assert.equal(wins.length, 1);
   cookie(wins[0], "culina-session");
   await refused(attempts.find((r) => r !== wins[0]));

@@ -93,7 +93,8 @@ export function startLogin(claim: string | null = null) {
     client_id: clientId,
     redirect_uri: callback,
     state,
-    scope: "read:user offline_access",
+    // Manifest-registered GitHub Apps support only offline_access. OAuth Apps keep their scopes.
+    scope: clientId.startsWith("Iv") ? "offline_access" : "read:user offline_access",
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256",
     allow_signup: "false",

@@ -96,7 +96,7 @@ export async function checkOnboarding(item, other) {
       "business",
       {
         name: "Willow Pantry",
-        businessType: "food-truck",
+        businessType: "bakery",
         timeZone: "America/Los_Angeles",
         preferredUnits: "metric",
       },
@@ -120,6 +120,7 @@ export async function checkOnboarding(item, other) {
     const proof = html.match(/name="proof" value="([a-f0-9]{64})"/)?.[1];
     assert.ok(revision && proof);
     assert.ok((await load(step, item.second)).includes('name="revision" value="' + revision + '"'));
+    if (step === "theme") assert.match(html, /<input(?=[^>]+value="bakery")(?=[^>]+checked)[^>]+>/);
     await inspectStep(item, step);
     const body = new URLSearchParams({ revision, proof, confirm: "yes", ...fields });
     assert.equal((await submit(item, body, item.session, other.env.APP_ORIGIN)).status, 403);
@@ -141,7 +142,8 @@ export async function checkOnboarding(item, other) {
   assert.ok(
     done.includes("Willow Pantry") &&
       done.includes("Market vendor") &&
-      done.includes("Open dashboard"),
+      done.includes("Open dashboard") &&
+      done.includes('href="/admin/settings/website"'),
   );
   assert.ok(!done.includes('name="proof"'));
   assert.ok((await (await item.get("/")).text()).includes('data-preset="market-vendor"'));

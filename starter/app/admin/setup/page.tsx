@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { DashboardPanel, DashboardShell } from "@sabersams/culina-dashboard";
 import { moduleIds, moduleRegistry } from "@sabersams/culina-admin/registry";
 import { owner } from "../../../lib/host.ts";
-import { storefrontPresets } from "../../../lib/public-theme.ts";
+import { isStorefrontPreset, storefrontPresets } from "../../../lib/public-theme.ts";
 import type { BusinessSettings } from "../../../lib/business-settings.ts";
 import "../settings/settings.css";
 import "./setup.css";
@@ -77,7 +77,8 @@ function Business({ settings: s }: { settings: BusinessSettings }) {
 }
 
 function Theme({ settings: s }: { settings: BusinessSettings }) {
-  const saved = s.website.preset ?? "classic";
+  const saved =
+    s.website.preset ?? (isStorefrontPreset(s.businessType) ? s.businessType : "classic");
   return (
     <>
       <p>
@@ -201,6 +202,9 @@ export default async function Setup({
                   Available modules include{" "}
                   {settings.enabledModules.map((id) => moduleRegistry[id].label).join(", ")}.
                 </p>
+                <a href="/admin/settings#branding">Add a logo and photos</a>
+                <a href="/admin/settings/website">Customize your website</a>
+                <a href="/admin/settings/pages">Edit your menu and schedule</a>
                 <a href="/admin/overview">Open dashboard</a>
                 <a href="/admin/settings">Review business settings</a>
               </>

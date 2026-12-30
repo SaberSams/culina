@@ -24,7 +24,13 @@ const money = (cents: number) => "$" + (cents / 100).toFixed(2);
 const cost = ingredients.reduce((sum, i) => sum + (i.cents * i.grams) / 100, 0);
 const initial = { portions: 24, price: 600, stock: ingredients.map((i) => i.stock), prepared: 0 };
 
-export default function Sandbox({ connected }: { connected: boolean }) {
+export default function Sandbox({
+  connected,
+  installer,
+}: {
+  connected: boolean;
+  installer?: string | undefined;
+}) {
   const [section, setSection] = useState(0);
   const [state, setState] = useState(initial);
   const { portions, price, stock, prepared } = state;
@@ -107,6 +113,7 @@ export default function Sandbox({ connected }: { connected: boolean }) {
           <div className="tools">
             <button onClick={() => setState(initial)}>Reset demo</button>
             {connected && <a href="/admin">Admin sign-in</a>}
+            {installer && <a href={installer}>Set up my website</a>}
           </div>
         }
       >

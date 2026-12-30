@@ -12,6 +12,7 @@
     "node": "^22.14.0 || >=24.0.0"
   },
   "scripts": {
+    "installer:start": "node installer/start.mjs",
     "setup:neon": "npm run build && node --experimental-strip-types starter/scripts/neon.ts",
     "framework:version": "node --experimental-strip-types starter/scripts/version.ts",
     "build": "npm run build --workspace packages/auth && npm run build --workspace packages/admin --workspace packages/core --workspace packages/db && npm run build --workspace packages/kitchen --workspace packages/catalog --workspace packages/costing && npm run build --workspace packages/ui && npm run build --workspace packages/dashboard",

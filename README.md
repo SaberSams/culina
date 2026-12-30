@@ -4,6 +4,8 @@ Culina is a self-hostable Next.js application for managing inventory, purchasing
 
 ## Deploy on Vercel with Neon
 
+**Starting a new business site?** The experimental [guided installer](docs/guided-deployment.md) takes owners from **Deploy with Vercel** through Neon selection and GitHub sign-in to a suggested storefront theme. An operator must register and host the installer first. Its initial clone serves a static holding page. For an ordinary Git import, select `starter` as the Vercel root.
+
 [Run managed installation in GitHub Actions](docs/managed-installation.md) to prepare an existing Neon database and configure Production without local credential files. Choose `install` for an empty database or `connect-existing` if you already completed `setup:neon`. Redeploy, then authorize your first GitHub sign-in. The workflow requires a protected GitHub environment and provider access.
 
 ## Run the platform

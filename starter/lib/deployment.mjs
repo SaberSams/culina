@@ -6,7 +6,7 @@ const env = process.env;
 // A database integration can inject a second login under a connection name or legacy alias.
 const runtimeKeys = ["DATABASE_URL", "GITHUB_CLIENT_SECRET", "SESSION_KEY"];
 export const integrationKey =
-  /(^|_)(DATABASE_URL(_UNPOOLED)?|GITHUB_CLIENT_SECRET|SESSION_KEY|PGPASSWORD|POSTGRES_(PRISMA_URL|URL(_NON_POOLING|_NO_SSL)?|PASSWORD)|NEON_API_KEY|VERCEL_TOKEN)$/;
+  /(^|_)(DATABASE_URL(_UNPOOLED)?|GITHUB_CLIENT_SECRET|SESSION_KEY|PGPASSWORD|POSTGRES_(PRISMA_URL|URL(_NON_POOLING|_NO_SSL)?|PASSWORD)|NEON_API_KEY|VERCEL_TOKEN|(?:NEON|VERCEL)_CLIENT_SECRET)$/;
 function extraCredentials(sandbox) {
   return Object.keys(env).filter(
     (key) => (sandbox || !runtimeKeys.includes(key)) && integrationKey.test(key) && env[key],
