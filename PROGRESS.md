@@ -4,6 +4,10 @@
 
 Record meaningful changes in UTC. Use a revision or issue link when work spans sessions.
 
+## Persistent project previews
+
+2026-12-30 03:28 UTC · [PR 66](https://github.com/SaberSams/culina/pull/66) passed [Culina CI](https://github.com/SaberSams/culina/actions/runs/52668954868) at `5043e01` but Vercel tried to build the persistent app in Preview. Reproduced the failure and added a Git Preview skip to both persistent configurations. Verify the skip, forced build protection, Production and the independent demo. Local npm returned HTTP 403.
+
 ## Managed Vercel and Neon installation
 
 2026-12-30 03:08 UTC · Follow-up to [provider validation](https://github.com/SaberSams/culina/issues/24) on [verified dev](https://github.com/SaberSams/culina/actions/runs/52652052617) at `fe9cd15`. [Managed installation](docs/managed-installation.md) moves provisioning and separate first-owner authorization to an explicitly dispatched workflow. Local npm returned HTTP 403. Thirteen focused provider, terminal and deployment tests passed with Node 24. Verify both app formats and the interrupted PostgreSQL setup in CI. Hosted API permissions, variable delivery and real OAuth still require a disposable provider rehearsal.

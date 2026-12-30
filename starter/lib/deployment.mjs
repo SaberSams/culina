@@ -26,6 +26,8 @@ export function requireSandbox() {
 
 // Vercel exposes the production domain in previews too. Never use it as proof of environment.
 export function requireProduction() {
+  if (env.VERCEL_ENV === "preview")
+    throw Error("The persistent app requires Production. Use apps/demo for a synthetic Preview.");
   if (
     env.VERCEL !== "1" ||
     env.VERCEL_ENV !== "production" ||

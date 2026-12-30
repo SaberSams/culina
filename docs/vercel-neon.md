@@ -75,6 +75,8 @@ The optional offline check reads the shell only. It compares the supplied settin
 
 ## Keep previews synthetic
 
+Both persistent projects use Vercel's [Ignored Build Step](https://vercel.com/docs/project-configuration/vercel-json#ignorecommand) to skip Git builds when `VERCEL_ENV=preview`. Vercel can show these deployments as canceled. The checked-in command overrides the dashboard's ignore command. Production still builds from whichever branch the project tracks. Missing environment metadata or a forced Preview build still fails preflight. For a browsable PR preview use the separate demo project.
+
 | Environment | Allowed settings |
 | --- | --- |
 | Persistent Vercel project, **Production only** | Restricted `DATABASE_URL`, `CULINA_INSTALLATION_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, independent `SESSION_KEY` and optionally `APP_ORIGIN`. If omitted, verify the production domain matches the reviewed origin. |
