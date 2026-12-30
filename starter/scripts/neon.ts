@@ -1,32 +1,46 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline/promises";
-import { Writable } from "node:stream";
+import { setupPrompts } from "./neon-input.ts";
 import { hosted } from "../lib/environment.ts";
 import { resolveBusinessSettings } from "../lib/config.ts";
-import { neonDirect } from "../lib/neon.mjs";
 import { exportRuntime, loadPlan, runNeonSetup } from "./neon-setup.ts";
-
-async function ask(prompt: string, hidden = false) {
-  const output = hidden
-    ? new Writable({
-        write(_data, _encoding, done) {
-          done();
-        },
-      })
-    : process.stderr;
-  process.stderr.write(prompt);
-  const input = createInterface({ input: process.stdin, output, terminal: true, historySize: 0 });
-  try {
-    return (await input.question("")).trim();
-  } finally {
-    input.close();
-    if (hidden) process.stderr.write("\n");
-  }
-}
 
 let guidance =
   "Run setup:neon [profile] locally from a private terminal. Use --authorize-owner only after deployment.";
+async function confirmSetup(directory: string, authorize: boolean) {
+  const prompts = setupPrompts(process.stdin, process.stderr);
+  try {
+    guidance = "Check the password-based Neon URL or DATABASE_URL_UNPOOLED and retry setup.";
+    const supplied = process.env.DATABASE_URL_UNPOOLED;
+    const admin = authorize ? undefined : await prompts.connection(supplied);
+    guidance = "Use the verified numeric GitHub account ID and the original private setup profile.";
+    const owner = await prompts.ownerId();
+    if (!authorize) resolveBusinessSettings("bootstrap");
+    const saved = authorize ? loadPlan(directory, owner) : undefined;
+    const target = admin || new URL(saved!.plan.DATABASE_URL);
+    const action = authorize
+      ? "Authorize first sign-in"
+      : "Prepare logins and initialize the empty database or resume setup";
+    if (
+      (await prompts.ask(
+        action +
+          " at " +
+          target.hostname +
+          target.pathname +
+          " for GitHub ID " +
+          owner +
+          "? Type yes: ",
+      )) !== "yes"
+    ) {
+      console.log("Cancelled. No database changes.");
+      return;
+    }
+    return { admin, owner, saved };
+  } finally {
+    prompts.close();
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const authorize = args[0] === "--authorize-owner";
@@ -41,38 +55,9 @@ async function main() {
   )
     throw Error();
   const directory = join(homedir(), ".culina-" + profile);
-  guidance =
-    "Check the password-based Neon URL. Use the intended branch and database. Do not pass credentials on the command line.";
-  const admin = authorize
-    ? undefined
-    : neonDirect(
-        process.env.DATABASE_URL_UNPOOLED ||
-          (await ask("Paste the Neon connection string (hidden): ", true)),
-      );
-  if (!authorize && !admin) throw Error();
-  guidance = "Use the verified numeric GitHub account ID and the original private setup profile.";
-  const owner = await ask("Initial owner's numeric GitHub ID: ");
-  if (!/^[1-9][0-9]{0,19}$/.test(owner)) throw Error();
-  if (!authorize) resolveBusinessSettings("bootstrap");
-  const saved = authorize ? loadPlan(directory, owner) : undefined;
-  const target = admin || new URL(saved!.plan.DATABASE_URL);
-  const action = authorize
-    ? "Authorize first sign-in"
-    : "Prepare logins and initialize the empty database or resume setup";
-  if (
-    (await ask(
-      action +
-        " at " +
-        target.hostname +
-        target.pathname +
-        " for GitHub ID " +
-        owner +
-        "? Type yes: ",
-    )) !== "yes"
-  ) {
-    console.log("Cancelled. No database changes.");
-    return;
-  }
+  const confirmed = await confirmSetup(directory, authorize);
+  if (!confirmed) return;
+  const { admin, owner, saved } = confirmed;
   const { connection } = await import("../lib/storage.ts");
   const { plan, resume } = saved ?? loadPlan(directory, owner, admin || undefined);
   guidance = authorize
