@@ -7,7 +7,6 @@ import {
   deployLink,
   githubApp,
   neonAccess,
-  neonConsent,
   projects,
   requireMatch,
   vercelConsent,
