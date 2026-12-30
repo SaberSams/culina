@@ -19,6 +19,14 @@ Run `npm run check:startup` from this directory with only the runtime settings. 
 
 The check uses one read-only snapshot and does not change the installation. Verify actual sign-in, public pages and authorized writes separately before rollout.
 
+## Linked Neon setup
+
+After installing dependencies, run `npm run setup:neon` locally in the export root. Use an empty dedicated database in your existing project. Paste the administrator connection URL at the hidden prompt, enter the verified numeric GitHub ID and confirm the target. The command generates restricted logins and runs initialization. It accepts standard Neon password connections. The local PostgreSQL password prompts below apply only to local PostgreSQL.
+
+Back up `~/.culina-default/` privately. Keep `operator.env` offline. For an integration that supports role selection, select the generated runtime login and copy only the UUID and session key from `vercel.env` into Production. Keep the matching pooled and direct URLs. A connection name such as `FOOD` needs `CULINA_NEON_PREFIX=FOOD`. For a Marketplace connection locked to the database owner, stop injecting its credentials into this web project, retain the database and import all three settings from `vercel.env`. Add the OAuth settings below and redeploy.
+
+Before first sign-in, confirm startup reports `claim`. Run `npm run setup:neon -- --authorize-owner` locally and complete the GitHub sign-in procedure below. If interrupted, reuse the same setup command, profile, ID and database. Use `npm run setup:neon -- kitchen2` and `npm run setup:neon -- --authorize-owner kitchen2` for a separate installation. The following manual method remains available.
+
 ## Database and authentication
 
 1. Create a dedicated empty PostgreSQL database per installation, with separate schema-owner/migration and runtime login roles. Local loopback PostgreSQL is supported. For remote databases, specify `sslmode=verify-full` and use certificate validation. Set `DATABASE_URL` to runtime. Supply `MIGRATION_DATABASE_URL` only in a separate operator shell and verify both connect to the same installation (the host may differ for pooled vs direct connections). Never use the operator credential in the production web app.
@@ -78,7 +86,7 @@ For a Neon installation, compare settings before initialization. In a trusted op
 npm run check:providers -- ep-synthetic.us-east-2.aws.neon.example https://shop.example/auth/callback
 ```
 
-The check compares the HTTPS callback, UUID format, database, distinct logins, verified TLS settings and matching direct or pooled runtime host. Use a direct operator connection. Independently verify grants, connectivity, branch identity and variable scopes. Remove additional integration credentials, including prefixed connection strings, unpooled aliases and separate database passwords. Hosted builds reject common aliases. The runtime applies the same URL restrictions as the startup check.
+The check compares the HTTPS callback, UUID format, database, distinct logins, verified TLS settings and matching direct or pooled runtime host. Use a direct operator connection. Independently verify grants, connectivity, branch identity and variable scopes. Use only the matched Neon runtime aliases or one manual runtime URL. Keep administrator credentials off the web host. The runtime applies the same URL restrictions as the startup check.
 
 1. Initialize storage as above. Keep the site protected until the owner signs in and startup checks pass. Keep the migration login, owner ID and seed settings off Vercel. Use only the restricted runtime role.
 2. Enable [Vercel system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables). The starter accepts Production only and rejects preview and custom environments. Keep production credentials scoped to **Production** even with these checks. Use a separate project and disposable database to rehearse a deployment.

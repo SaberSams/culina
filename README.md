@@ -11,6 +11,8 @@ npm ci --ignore-scripts
 npm run platform:build
 ```
 
+**Already connected Neon?** After installing dependencies, run `npm run setup:neon` locally to prepare the existing empty database. Follow [linked Neon setup](docs/vercel-neon.md#use-the-linked-neon-database) for the Production settings and first sign-in.
+
 Follow the [platform guide](docs/platform.md) for local startup, operator-assisted database setup, verified ownership and [Vercel and Neon setup](docs/vercel-neon.md). Use `starter` as the Vercel root with external repository sources enabled. The standard build needs no GitHub Packages token or tarball export. Keep operator credentials outside the web environment.
 
 [Browser onboarding](https://github.com/SaberSams/culina/milestone/4), editable business settings and coordinated upgrades are [tracked separately](https://github.com/SaberSams/culina/issues/1).

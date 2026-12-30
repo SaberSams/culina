@@ -4,6 +4,10 @@
 
 Record meaningful changes in UTC. Use a revision or issue link when work spans sessions.
 
+## Linked Neon setup
+
+2026-12-29 23:24 UTC · Phase 30.5.1 extends [provider validation](https://github.com/SaberSams/culina/issues/24) from [verified dev](https://github.com/SaberSams/culina/actions/runs/52625408033) at `e8471ea`. The local setup command prepares the existing empty database and exports restricted settings. The starter checks matching integration aliases. Local npm returned HTTP 403. Forty-five focused tests passed with cached tools, including PGlite rollback and retry checks. The OAuth bundle test needs the clean CI install. Verify interrupted setup, first-owner authorization and both app formats on PostgreSQL 17 in CI. [Hosted verification](docs/vercel-neon.md#capacity-and-remaining-verification) still needs a disposable integration.
+
 ## Provider validation
 
 2026-12-29 18:16 UTC · [Phase 30.5](https://github.com/SaberSams/culina/issues/24) follows [PR 59](https://github.com/SaberSams/culina/pull/59) and [PR 60](https://github.com/SaberSams/culina/pull/60). Both merged and [dev verification](https://github.com/SaberSams/culina/actions/runs/52581419511) passed at `34e610a`. Local npm returned HTTP 403. Forty focused tests passed with cached tools, including five offline provider tests. Formatting and 86 relative links passed. CI must cover the OAuth bundle test because the local server-only dependency was unavailable. The documented grants passed core setup and runtime privilege checks on disposable PGlite. Verify both hosts, denied consent, the demo and PostgreSQL 17 in CI. [Provider checks](docs/vercel-neon.md#capacity-and-remaining-verification) still require a disposable hosted rehearsal.

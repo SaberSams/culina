@@ -1,6 +1,6 @@
 # Rehearse a Vercel and Neon installation
 
-Start with a reviewed revision and synthetic data. Give each installation its own Vercel project, HTTPS origin, GitHub OAuth app, Neon database, logins, installation UUID and session key. Record the project, branch and compute IDs privately before granting access. Culina does not provision resources, request provider access, migrate during a build or switch traffic.
+Start with a reviewed revision and synthetic data. Give each installation its own Vercel project, HTTPS origin, GitHub OAuth app, Neon database, logins, installation UUID and session key. Record the project, branch and compute IDs privately before granting access. Culina does not create cloud resources, request provider access, migrate during a build or switch traffic.
 
 ## Choose the source
 
@@ -12,24 +12,54 @@ Start with a reviewed revision and synthetic data. Give each installation its ow
 
 Use Next.js, Node 24, system variables and the checked-in [source build commands](../starter/vercel.json) for a full checkout. Leave output overrides off. Confirm GitHub access, the [SHA-256 revision](https://vercel.com/changelog/github-sha-256-repositories-are-now-supported-on-vercel) and production branch in Vercel. If access is denied, stop the import and review any partial project. A local checkout does not establish an ongoing Vercel connection.
 
-## Prepare the database manually
+## Use the linked Neon database
 
-Use a fresh empty database on a dedicated Neon branch. Skip Marketplace automation. The default database administrator and [roles created through the console or API](https://neon.com/docs/manage/roles) can have elevated membership. Use the administrator only to provision two plain SQL logins. In `psql`, connected directly to the new database (called `food_starter` here) over verified TLS as its administrator, run once with independent passwords.
+Use the **empty, dedicated database** already provisioned for this installation. You do not need to create another database, paste SQL or generate passwords. For an existing Culina installation use [upgrade and recovery](platform.md#update-and-recovery). Never run the setup command from a web request, build or shared terminal.
 
-```sql
-CREATE ROLE food_migrator LOGIN;
-\password food_migrator
-CREATE ROLE food_runtime LOGIN;
-\password food_runtime
-REVOKE CONNECT ON DATABASE food_starter FROM PUBLIC;
-GRANT CONNECT, CREATE ON DATABASE food_starter TO food_migrator;
-GRANT CONNECT ON DATABASE food_starter TO food_runtime;
-REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-GRANT CREATE ON SCHEMA public TO food_migrator;
-GRANT USAGE ON SCHEMA public TO food_migrator WITH GRANT OPTION;
+### Initialize from a trusted computer
+
+1. In Neon, confirm the intended project, writable branch, compute and database. Open **Connect** for the administrator of that database. Use a password-based PostgreSQL URL for the standard `ep-….neon.tech` host. Both pooled and direct inputs are supported. A passwordless [OIDC URL](https://neon.com/docs/guides/vercel-oidc) alone cannot create the logins.
+2. Check out the reviewed revision matching the deployment. In a private terminal at the repository root run the following with Node 24. The same commands work in a standalone export.
+
+```sh
+npm ci --ignore-scripts
+npm run setup:neon
 ```
 
-The operator owns the objects it creates and can grant schema usage to the runtime. Neither login should have role memberships or administrative privileges. Stop on a name collision or grant error. Close the administrator session. Never supply the administrator URL to Culina.
+3. Paste the connection string at the hidden prompt. If you already supplied `DATABASE_URL_UNPOOLED` through a trusted local shell it is used instead. Enter the intended owner's independently verified numeric GitHub ID. Check the displayed host, database and ID before typing `yes`. Do not paste secrets into command arguments, screenshots or support messages.
+4. The command generates two SQL logins and their passwords, an installation UUID and a session key. The administrator provisions only the logins and grants. That connection closes before the operator runs the standard installation checkpoints and verifies storage through the restricted runtime login. This step leaves the first owner pending.
+5. Secure the private folder `~/.culina-default/` (on Windows, `$HOME\.culina-default`). Back it up securely. Files contain plaintext secrets. Use a private OS account with restrictive home directory permissions, especially on Windows where POSIX modes do not enforce ACLs. Keep `operator.env` off Vercel. The original administrator URL is never written there. For another installation use a distinct profile, for example `npm run setup:neon -- kitchen2`, and append that name after `--authorize-owner` below.
+
+### Connect Production
+
+Use the row that matches your provider. Keep the persistent app rooted at `starter` in a full checkout. Verify the production branch and remove credentials from previews **before** deploying.
+
+| Connection | What to do in the provider dashboard |
+| --- | --- |
+| [Neon-managed integration](https://neon.com/docs/guides/neon-managed-vercel-integration) with role selection | Under **Integrations → Manage → Settings → Default database and role**, choose the existing database and the `culina_runtime_…` login reported by setup. Keep the integration's URL pair. Copy only `CULINA_INSTALLATION_ID` and `SESSION_KEY` from `vercel.env` into Production. If the variable names start with `FOOD_`, also set `CULINA_NEON_PREFIX=FOOD`. |
+| [Vercel Marketplace](https://neon.com/docs/guides/vercel-managed-integration) supplies `neondb_owner` and has no restricted role selector | Keep the database and its owner. Stop injecting administrator credentials into the web project. If needed [disconnect just the resource from that project](https://vercel.com/docs/cli/integration#vercel-integration-resource-disconnect). Do **not** delete storage, remove the integration from the team or rename the owner. Import all three entries from `vercel.env` into Production. They point to the same database using the restricted login. |
+
+Add `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Register the stable HTTPS origin plus `/auth/callback` in your [GitHub OAuth app](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app). Set `APP_ORIGIN` without a trailing slash if overriding the production domain. Redeploy with the canonical site protected. Run [check:startup](platform.md#check-installation-readiness) with the runtime settings only and expect `claim` before first sign-in.
+
+### Verify the owner
+
+From the same local account and checkout run:
+
+```sh
+npm run setup:neon -- --authorize-owner
+```
+
+Confirm the original ID and target. Open `/admin/sign-in` on the protected canonical site and complete GitHub sign-in within 15 minutes of authorization and 10 minutes of starting sign-in. Confirm `check:startup` reports `ready` before opening traffic. A retry of initialization never authorizes an owner.
+
+### Retry safely
+
+Repeat setup with the same profile, administrator endpoint, ID and preferences after an interruption. Generated credentials are saved before the first database commit. If a role already exists, setup cannot change its password or grants. A different target, missing profile, nonempty database or unknown role needs operator review. Preserve the original profile and checkpoints. If a previous deployment received administrator credentials, review access and rotate any exposed secrets with the provider.
+
+The linked path requires matching `DATABASE_URL` and `DATABASE_URL_UNPOOLED`. Standard `PG*` and legacy `POSTGRES_*` credential aliases must describe the same login, database and compute. Culina uses the direct endpoint for its own pool and enforces `sslmode=verify-full` even when the integration supplied `require`. It never connects through a no-SSL alias. Mixed logins, extra connections, public prefixes and conflicting driver options stop the build.
+
+## Manual operator path
+
+If you already have a dedicated pair of restricted SQL logins, retain them. See [Neon role management](https://neon.com/docs/manage/roles) for provider-specific password rules. The local PostgreSQL `\password` example in the starter does not work on Neon. The operator needs database CREATE, public schema CREATE and permission to grant USAGE. The application login must have no administrative membership, ownership or CREATE privileges.
 
 1. In a trusted operator shell set `MIGRATION_DATABASE_URL` for the direct operator login and `DATABASE_URL` for the restricted runtime login. Use the same database and compute, URL-encoded credentials, port 5432 and [verified TLS](https://neon.com/docs/security/security-checklist) with `sslmode=verify-full` on both. Start with two direct URLs. Before using a [pooled runtime](https://neon.com/docs/connect/connection-pooling), test driver startup options, search path, timeouts, transaction behavior and concurrency on a disposable target.
 2. Set the stable HTTPS `APP_ORIGIN` without a trailing slash and a fresh UUID v4 as `CULINA_INSTALLATION_ID`. Register that origin plus `/auth/callback` with [GitHub](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app). For Vercel's generated domain use the production domain, never a deployment alias or request header.
@@ -49,7 +79,7 @@ The optional offline check reads the shell only. It compares the supplied settin
 | Operator shell only | Direct `MIGRATION_DATABASE_URL`, verified numeric `OWNER_GITHUB_ID` and initial business preferences. Keep seed controls off Vercel. |
 | Preview, Development and custom environments | No persistent installation variables. Use a separate [public sandbox](../apps/demo/README.md#deploy-the-public-sandbox) rooted at `apps/demo`, without `CULINA_DEMO_CONNECTED`, OAuth credentials or database integration. Confirm `/admin` and `/auth/login` return 404. |
 
-Inspect project, team, branch and integration [variable scopes](https://vercel.com/docs/environment-variables) before any build. Redeploy after changes. The [production domain](https://vercel.com/docs/environment-variables/system-environment-variables) can appear in previews. The persistent build rejects those environments. Build checks cannot protect credentials already delivered to untrusted code. Remove extra pooled, direct, prefixed and legacy database variables at their source.
+Inspect project, team, branch and integration [variable scopes](https://vercel.com/docs/environment-variables) before any build. Redeploy after changes. The [production domain](https://vercel.com/docs/environment-variables/system-environment-variables) can appear in previews. The persistent build rejects those environments. Build checks cannot protect credentials already delivered to untrusted code. Remove unrelated credentials at their source. Inspect masked aliases without copying values into build logs.
 
 ## Stop and recover
 

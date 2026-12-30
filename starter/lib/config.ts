@@ -1,6 +1,7 @@
 import type { BusinessDashboardSettings } from "@sabersams/culina-dashboard/server";
 import { storagePlan } from "./configuration.ts";
-import { endpoint } from "./installation.ts";
+import { integrationUrl } from "./deployment.mjs";
+import { endpoint, installationId } from "./installation.ts";
 import {
   parseBusinessSettings,
   upgradeBusinessSettings,
@@ -77,11 +78,16 @@ export function publicConfig(stored: BusinessSettings) {
 }
 
 export function databaseUrl(key: "DATABASE_URL" | "MIGRATION_DATABASE_URL") {
-  if (hosted()) {
-    requireProduction();
-    if (key === "MIGRATION_DATABASE_URL") throw Error("Migrations are operator-only");
-  }
-  const raw = value(key, undefined, 4000);
+  const vercel = hosted();
+  if (vercel && key === "MIGRATION_DATABASE_URL") throw Error("Migrations are operator-only");
+  const linked = vercel
+    ? requireProduction()
+    : key === "DATABASE_URL" &&
+        (process.env.DATABASE_URL_UNPOOLED || process.env.CULINA_NEON_PREFIX)
+      ? integrationUrl()
+      : undefined;
+  if (linked) installationId();
+  const raw = linked ?? value(key, undefined, 4000);
   endpoint(raw);
   return raw;
 }
