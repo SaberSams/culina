@@ -19,7 +19,11 @@ import {
 } from "./configuration.ts";
 
 type Stage = "core" | "configured" | "installed" | "ready";
-type Operation = Setup & { bind?: boolean; link: {issuer:string;subject:string}; existingActor?:string };
+type Operation = Setup & {
+  bind?: boolean;
+  link: { issuer: string; subject: string };
+  existingActor?: string;
+};
 type Target = { id: string; database: string; runtime: string; operator: string };
 
 export function setupTarget(runtime: string, operator: string, id?: string): Target {
@@ -36,7 +40,9 @@ export function setupTarget(runtime: string, operator: string, id?: string): Tar
 
 function profileDigest(operation: Operation) {
   const profile = upgradeBusinessSettings(legacyPreferences());
-  return createHash("sha256").update(JSON.stringify([profile,operation.link])).digest("hex");
+  return createHash("sha256")
+    .update(JSON.stringify([profile, operation.link]))
+    .digest("hex");
 }
 
 const sources = ["001_installation.sql", "002_owner_claim.sql"].map((name) => ({
@@ -191,13 +197,27 @@ async function preflight(tx: Session, runtime: Database, target: Target) {
 
 // A trusted operator binds an existing account by its stable actor key, never by email.
 // Retry only the same pair. The application role cannot insert a mapping for an old account.
-export async function linkAccount(tx:Session,actor:string,link:Operation["link"]) {
- if(!/^[1-9][0-9]{0,19}$/.test(actor)||!neonId(link.subject)||issuer(link.issuer)!==link.issuer) throw Error("Invalid member binding");
- const check=await tx.query("SELECT 1 FROM public.manager_accounts WHERE github_id=$1 AND active FOR UPDATE",[actor]);
- if(check.rows.length!==1)throw Error("Missing active member");
- await tx.query("INSERT INTO culina_config.neon_accounts(actor_id,issuer,subject) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[actor,link.issuer,link.subject]);
- const result=await tx.query("SELECT 1 FROM culina_config.neon_accounts WHERE actor_id=$1 AND issuer=$2 AND subject=$3",[actor,link.issuer,link.subject]);
- if(result.rows.length!==1)throw Error("Conflicting member binding");
+export async function linkAccount(tx: Session, actor: string, link: Operation["link"]) {
+  if (
+    !/^[1-9][0-9]{0,19}$/.test(actor) ||
+    !neonId(link.subject) ||
+    issuer(link.issuer) !== link.issuer
+  )
+    throw Error("Invalid member binding");
+  const check = await tx.query(
+    "SELECT 1 FROM public.manager_accounts WHERE github_id=$1 AND active FOR UPDATE",
+    [actor],
+  );
+  if (check.rows.length !== 1) throw Error("Missing active member");
+  await tx.query(
+    "INSERT INTO culina_config.neon_accounts(actor_id,issuer,subject) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+    [actor, link.issuer, link.subject],
+  );
+  const result = await tx.query(
+    "SELECT 1 FROM culina_config.neon_accounts WHERE actor_id=$1 AND issuer=$2 AND subject=$3",
+    [actor, link.issuer, link.subject],
+  );
+  if (result.rows.length !== 1) throw Error("Conflicting member binding");
 }
 
 async function next(
@@ -232,26 +252,29 @@ async function next(
     );
     if (!owner.rows.length) throw Error("Missing active owner");
     await installPlatform(db, target.runtime, operation);
-    if(!operation.existingActor)throw Error("Select the verified legacy actor");
-    await linkAccount(tx,operation.existingActor,operation.link);
-    if(stage) {
-      await migrateSetup(tx,target);
-      return advance(tx,stage,"installed");
+    if (!operation.existingActor) throw Error("Select the verified legacy actor");
+    await linkAccount(tx, operation.existingActor, operation.link);
+    if (stage) {
+      await migrateSetup(tx, target);
+      return advance(tx, stage, "installed");
     }
     await record(tx, target, operation, null);
     return "installed";
   }
   if (stage === "core") {
-    if(operation.kind!=="init") throw Error("Unexpected setup stage");
-    await migrateConfiguration(tx,operation);
-    await linkAccount(tx,operation.ownerActorId,operation.link);
+    if (operation.kind !== "init") throw Error("Unexpected setup stage");
+    await migrateConfiguration(tx, operation);
+    await linkAccount(tx, operation.ownerActorId, operation.link);
     await tx.exec("UPDATE culina_setup.installation SET owner_pending=false WHERE singleton");
     return advance(tx, stage, "configured");
   }
-  if(operation.kind==="init") {
-    if(current?.pending)throw Error("Resolve existing owner authorization before upgrading");
-    const found=await tx.query("SELECT 1 FROM culina_config.neon_accounts WHERE actor_id=$1 AND issuer=$2 AND subject=$3",[operation.ownerActorId,operation.link.issuer,operation.link.subject]);
-    if(found.rows.length!==1)throw Error("Owner identity mismatch");
+  if (operation.kind === "init") {
+    if (current?.pending) throw Error("Resolve existing owner authorization before upgrading");
+    const found = await tx.query(
+      "SELECT 1 FROM culina_config.neon_accounts WHERE actor_id=$1 AND issuer=$2 AND subject=$3",
+      [operation.ownerActorId, operation.link.issuer, operation.link.subject],
+    );
+    if (found.rows.length !== 1) throw Error("Owner identity mismatch");
   }
   if (stage === "configured") {
     const { settings } = await readConfiguration(tx);
@@ -281,4 +304,3 @@ export async function initializePlatform(
     if (stage === "ready") return;
   }
 }
-

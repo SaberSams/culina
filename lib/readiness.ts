@@ -172,7 +172,7 @@ export async function readiness(connect: Connect): Promise<State> {
     developmentAccent();
     runtime = databaseUrl("DATABASE_URL");
     ({ database, login } = endpoint(runtime));
-    expected=runtimeBinding();
+    expected = runtimeBinding();
   } catch {
     return "configuration";
   }

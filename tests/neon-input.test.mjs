@@ -36,18 +36,19 @@ test("a pasted newline and an extra Enter leave setup waiting for the user ID", 
   assert.match(output(), /UUID/);
   source.write("00000000-0000-4000-8000-000000000001\r");
   assert.equal(await owner, "00000000-0000-4000-8000-000000000001");
-  const answer = prompts.confirm("Prepare", new URL(url), "101","https://auth.test/db/auth");
+  const answer = prompts.confirm("Prepare", new URL(url), "101", "https://auth.test/db/auth");
   source.write("no\r");
   assert.equal(await answer, false);
 });
 
 test("the target stays visible above hidden input and a blank cannot confirm", async (t) => {
   const { source, prompts, output } = terminal(t);
-  const result = prompts.confirm("Prepare", new URL(url), "101","https://auth.test/db/auth");
+  const result = prompts.confirm("Prepare", new URL(url), "101", "https://auth.test/db/auth");
   const prompt = "Type yes to proceed or no to cancel (hidden), then press Enter.\n";
   assert.equal(
     output(),
-    "\nPrepare\nDatabase: ep-test-pooler.us-east-2.aws.neon.tech/db\nAuth: https://auth.test/db/auth\nNeon Auth ID: 101\n" + prompt,
+    "\nPrepare\nDatabase: ep-test-pooler.us-east-2.aws.neon.tech/db\nAuth: https://auth.test/db/auth\nNeon Auth ID: 101\n" +
+      prompt,
   );
   source.write("\r");
   await setImmediate();

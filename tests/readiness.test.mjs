@@ -5,7 +5,7 @@ import { configurationHistory } from "../lib/configuration.ts";
 
 const runtime = {
   APP_ORIGIN: "https://synthetic.example",
-  NEON_AUTH_BASE_URL:"https://fixture.example/db/auth",
+  NEON_AUTH_BASE_URL: "https://fixture.example/db/auth",
   NEON_AUTH_COOKIE_SECRET: "ab".repeat(32),
   DATABASE_URL: "postgresql://runtime%2Duser:fixture-password@localhost/shop%2Dtest",
 };
@@ -43,7 +43,7 @@ test("deployment and credential failures reject before opening a connection", as
   for (const env of [
     { APP_ORIGIN: "http://synthetic.example" },
     { NEON_AUTH_COOKIE_SECRET: "invalid" },
-    { NEON_AUTH_BASE_URL:"" },
+    { NEON_AUTH_BASE_URL: "" },
     { DATABASE_URL: "postgresql://runtime:fixture@remote.example/shop" },
     { DATABASE_URL: runtime.DATABASE_URL + "?host=elsewhere" },
     { DATABASE_URL: runtime.DATABASE_URL + "?sslmode=verify-full&sslmode=disable" },

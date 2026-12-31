@@ -55,6 +55,11 @@ jobs:
         if: always()
       - run: node scripts/smoke.mjs
         if: always()
+      - name: Verify two independent installs and Neon Auth with a local test provider
+        if: always()
+        env:
+          CULINA_CI_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: node --import tsx scripts/check-connected.mjs
       - run: npm test
         if: always()
       - name: Race independent PostgreSQL sessions

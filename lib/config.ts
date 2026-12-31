@@ -1,6 +1,6 @@
 import type { BusinessDashboardSettings } from "./dashboard/server.ts";
 import { storagePlan } from "./configuration.ts";
-import {checkNeonLogin} from "./neon.mjs";
+import { checkNeonLogin } from "./neon.mjs";
 import { integrationUrl } from "./deployment.mjs";
 import { endpoint, installationId } from "./installation.ts";
 import {
@@ -28,9 +28,10 @@ export function resolveBusinessSettings(source: "bootstrap" | { stored: unknown 
   return parseBusinessSettings({ ...settings, theme: { ...settings.theme, accent } });
 }
 
-export function publicConfig(stored: BusinessSettings, origin = canonicalOrigin()) {
+export function publicConfig(stored: BusinessSettings, exampleOrigin?: string) {
+  const origin=exampleOrigin??canonicalOrigin();
   const business =
-    origin === "https://example.invalid"
+    exampleOrigin !== undefined
       ? parseBusinessSettings(stored)
       : resolveBusinessSettings({ stored });
   const { name, category, timeZone, primaryLocationId: locationId, enabledModules } = business;
@@ -89,12 +90,16 @@ export function databaseUrl(key: "DATABASE_URL" | "MIGRATION_DATABASE_URL") {
       : undefined;
   if (linked) installationId();
   let raw = linked ?? value(key, undefined, 4000);
-  if(key==="DATABASE_URL"&&URL.canParse(raw)){
-    const url=new URL(raw);
+  if (key === "DATABASE_URL" && URL.canParse(raw)) {
+    const url = new URL(raw);
     checkNeonLogin(url);
-    if(url.hostname.endsWith(".neon.tech") && url.searchParams.getAll("sslmode").length===1&&url.searchParams.get("sslmode")==="require"){
-      url.searchParams.set("sslmode","verify-full");
-      raw=url.href;
+    if (
+      url.hostname.endsWith(".neon.tech") &&
+      url.searchParams.getAll("sslmode").length === 1 &&
+      url.searchParams.get("sslmode") === "require"
+    ) {
+      url.searchParams.set("sslmode", "verify-full");
+      raw = url.href;
     }
   }
   endpoint(raw);

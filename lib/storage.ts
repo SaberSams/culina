@@ -123,7 +123,7 @@ export function createStorage(
       'SELECT github_id AS "actorId", active, role FROM manager_accounts WHERE github_id=$1',
       [subject],
     );
-    return row ? {active:row.active===true,role:row.role,actorId:row.actorId} : null;
+    return row ? { active: row.active === true, role: row.role, actorId: row.actorId } : null;
   };
   return {
     config,

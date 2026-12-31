@@ -159,15 +159,20 @@ export async function ownerContext(context: Context) {
         return "invalid";
       if (access) {
         if (
-          (kind === "add" ? !neonId(target) || field("status")!=="active" : !/^[1-9]\d{0,19}$/.test(target)) ||
+          (kind === "add"
+            ? !neonId(target) || field("status") !== "active"
+            : !/^[1-9]\d{0,19}$/.test(target)) ||
           !["owner", "manager", "employee"].includes(field("targetRole")) ||
           !["active", "inactive"].includes(field("status"))
         )
           return "invalid";
         const result = await db.transaction(async (tx) => {
           await readConfiguration(tx);
-          if(kind==="add") {
-            const {rows}=await tx.query("SELECT culina_config.add_neon_member($1,$2::uuid,$3,$4) AS result",[actor.actorId,target,field("targetRole"),revision]);
+          if (kind === "add") {
+            const { rows } = await tx.query(
+              "SELECT culina_config.add_neon_member($1,$2::uuid,$3,$4) AS result",
+              [actor.actorId, target, field("targetRole"), revision],
+            );
             return rows[0]?.result;
           }
           const { rows } = await tx.query(

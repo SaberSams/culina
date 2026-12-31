@@ -104,7 +104,9 @@ export async function runtimeAccess(
       "SELECT has_function_privilege('culina_config.change_access(text,text,text,boolean,integer,boolean)', 'EXECUTE') AS allowed",
     );
     if (procedure.rows[0]?.allowed !== true) return false;
-    const add = await session.query("SELECT has_function_privilege('culina_config.add_neon_member(text,uuid,text,integer)', 'EXECUTE') AS allowed");
+    const add = await session.query(
+      "SELECT has_function_privilege('culina_config.add_neon_member(text,uuid,text,integer)', 'EXECUTE') AS allowed",
+    );
     if (add.rows[0]?.allowed !== true) return false;
     if (managed) {
       const claim = await session.query(

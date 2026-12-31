@@ -16,7 +16,7 @@ export function roleNames(database: string) {
   return { runtime: "culina_runtime_" + suffix, operator: "culina_operator_" + suffix };
 }
 
-export function newPlan(admin: URL, owner: string, authority:string) {
+export function newPlan(admin: URL, owner: string, authority: string) {
   const names = roleNames(endpoint(admin.href).database);
   function login(name: string) {
     const url = new URL(admin);
@@ -28,7 +28,7 @@ export function newPlan(admin: URL, owner: string, authority:string) {
     DATABASE_URL: login(names.runtime),
     MIGRATION_DATABASE_URL: login(names.operator),
     OWNER_NEON_ID: owner,
- NEON_AUTH_BASE_URL:issuer(authority),
+    NEON_AUTH_BASE_URL: issuer(authority),
     CULINA_INSTALLATION_ID: randomUUID(),
     NEON_AUTH_COOKIE_SECRET: randomBytes(32).toString("hex"),
   };
@@ -53,8 +53,8 @@ function settings(values: Record<string, string>) {
 
 // These files are outside the checkout and are never auto-loaded by Next or npm.
 // Persist the generated pair before any database commit so an interrupted run can resume.
-export function loadPlan(directory: string, owner: string, authority:string, admin?: URL) {
-  if (!neonId(owner)||issuer(authority)!==authority) throw Error("Invalid owner");
+export function loadPlan(directory: string, owner: string, authority: string, admin?: URL) {
+  if (!neonId(owner) || issuer(authority) !== authority) throw Error("Invalid owner");
   const path = join(directory, "operator.env");
   if (!existsSync(directory) && admin) mkdirSync(directory, { mode: 0o700 });
   privatePath(directory, true);
@@ -71,7 +71,8 @@ export function loadPlan(directory: string, owner: string, authority:string, adm
   if (!runtime || !operator) throw Error("Missing profile");
   const names = roleNames(endpoint(runtime.href).database);
   if (
-    env.OWNER_NEON_ID !== owner || env.NEON_AUTH_BASE_URL!==authority ||
+    env.OWNER_NEON_ID !== owner ||
+    env.NEON_AUTH_BASE_URL !== authority ||
     !/^[a-f0-9]{64}$/.test(env.NEON_AUTH_COOKIE_SECRET ?? "") ||
     installationId(env.CULINA_INSTALLATION_ID ?? "") !== env.CULINA_INSTALLATION_ID ||
     runtime.href !== env.DATABASE_URL ||
@@ -90,9 +91,9 @@ export function loadPlan(directory: string, owner: string, authority:string, adm
 
 export function exportRuntime(directory: string, plan: Plan) {
   const { CULINA_INSTALLATION_ID, NEON_AUTH_BASE_URL, NEON_AUTH_COOKIE_SECRET } = plan;
-  const runtime=new URL(plan.DATABASE_URL);
-  runtime.searchParams.set("application_name","culina-"+CULINA_INSTALLATION_ID);
-  const DATABASE_URL=runtime.href;
+  const runtime = new URL(plan.DATABASE_URL);
+  runtime.searchParams.set("application_name", "culina-" + CULINA_INSTALLATION_ID);
+  const DATABASE_URL = runtime.href;
   const path = join(directory, "vercel.env");
   const value = settings({ DATABASE_URL, NEON_AUTH_BASE_URL, NEON_AUTH_COOKIE_SECRET });
   privatePath(directory, true);
@@ -182,11 +183,30 @@ export async function prepareRoles(
 export async function runNeonSetup(
   connect: (url: string) => Parameters<typeof withDatabase>[0],
   plan: Plan,
-  admin:URL, resume:boolean, report:(stage:string)=>void=()=>{},
-){
- const binding=setupTarget(plan.DATABASE_URL,plan.MIGRATION_DATABASE_URL,plan.CULINA_INSTALLATION_ID);
- await withDatabase(connect(admin.href), db=>prepareRoles(db,admin,plan,resume));
- report("roles");
- await withDatabase(connect(plan.MIGRATION_DATABASE_URL),operator=>withDatabase(connect(plan.DATABASE_URL),runtime=>
-   initializePlatform(operator,runtime,binding,{kind:"init",ownerActorId:"1",link:{subject:plan.OWNER_NEON_ID,issuer:plan.NEON_AUTH_BASE_URL}},report)));
+  admin: URL,
+  resume: boolean,
+  report: (stage: string) => void = () => {},
+) {
+  const binding = setupTarget(
+    plan.DATABASE_URL,
+    plan.MIGRATION_DATABASE_URL,
+    plan.CULINA_INSTALLATION_ID,
+  );
+  await withDatabase(connect(admin.href), (db) => prepareRoles(db, admin, plan, resume));
+  report("roles");
+  await withDatabase(connect(plan.MIGRATION_DATABASE_URL), (operator) =>
+    withDatabase(connect(plan.DATABASE_URL), (runtime) =>
+      initializePlatform(
+        operator,
+        runtime,
+        binding,
+        {
+          kind: "init",
+          ownerActorId: "1",
+          link: { subject: plan.OWNER_NEON_ID, issuer: plan.NEON_AUTH_BASE_URL },
+        },
+        report,
+      ),
+    ),
+  );
 }

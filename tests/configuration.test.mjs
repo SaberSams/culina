@@ -643,8 +643,14 @@ test("owner forms reject untrusted claims and serialize audited account revision
   assert.equal((await editor.read()).accessRevision, 0);
   assert.equal(await editor.save(change(0, "101", "manager")), "last");
   assert.equal(await editor.save(change(0, "101", "owner", "inactive")), "last");
-  await db.exec("RESET ROLE; INSERT INTO culina_config.neon_accounts VALUES ('101','https://test.example/db/auth','00000000-0000-4000-8000-000000000001'); SET ROLE config_runtime");
-  const add = form("add", 0, { target: "00000000-0000-4000-8000-000000000002", targetRole: "owner", status: "active" });
+  await db.exec(
+    "RESET ROLE; INSERT INTO culina_config.neon_accounts VALUES ('101','https://test.example/db/auth','00000000-0000-4000-8000-000000000001'); SET ROLE config_runtime",
+  );
+  const add = form("add", 0, {
+    target: "00000000-0000-4000-8000-000000000002",
+    targetRole: "owner",
+    status: "active",
+  });
   for (const key of ["role", "actor", "installation", "enabledModules"]) {
     add.set(key, "owner");
     assert.equal(await editor.save(add), "invalid");
@@ -676,7 +682,10 @@ test("owner forms reject untrusted claims and serialize audited account revision
   );
   await db.exec("ALTER TABLE culina_config.access_audit ADD CHECK(revision<3)");
   await assert.rejects(editor.save(change(2, "1000000000000000000", "owner")));
-  assert.equal((await editor.read()).members.find((m) => m.id === "1000000000000000000").role, "employee");
+  assert.equal(
+    (await editor.read()).members.find((m) => m.id === "1000000000000000000").role,
+    "employee",
+  );
 });
 
 test("configuration 001 upgrades once without importing again and failed upgrades roll back", async (t) => {

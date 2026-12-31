@@ -61,9 +61,13 @@ function run(env, args, status) {
   assert.equal(result.status, status, result.stderr);
   return result.stdout.trim();
 }
-const build=["--input-type=module","-e",'import {databaseUrl} from "./lib/config.ts"; databaseUrl("DATABASE_URL");'];
-const authority="https://auth.example/neondb/auth";
-const subject="00000000-0000-4000-8000-000000000001";
+const build = [
+  "--input-type=module",
+  "-e",
+  'import {databaseUrl} from "./lib/config.ts"; databaseUrl("DATABASE_URL");',
+];
+const authority = "https://auth.example/neondb/auth";
+const subject = "00000000-0000-4000-8000-000000000001";
 const runtime = [
   "--input-type=module",
   "-e",
@@ -150,18 +154,20 @@ test("interrupted setup keeps the original target and secrets in a private profi
   const dir = mkdtempSync(join(tmpdir(), "culina-neon-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "profile");
-  assert.throws(() => loadPlan(path, subject,authority));
-  const { plan, resume } = loadPlan(path, subject,authority, admin);
+  assert.throws(() => loadPlan(path, subject, authority));
+  const { plan, resume } = loadPlan(path, subject, authority, admin);
   assert.equal(resume, false);
-  const again = loadPlan(path, subject,authority, admin);
+  const again = loadPlan(path, subject, authority, admin);
   assert.equal(again.resume, true);
   assert.deepEqual(again.plan, plan);
-  assert.throws(() => loadPlan(path,randomUUID(),authority,admin));
+  assert.throws(() => loadPlan(path, randomUUID(), authority, admin));
   assert.throws(() =>
-    loadPlan(path, subject,authority, new URL(admin.href.replace("ep-culina", "ep-elsewhere"))),
+    loadPlan(path, subject, authority, new URL(admin.href.replace("ep-culina", "ep-elsewhere"))),
   );
-  assert.throws(() => loadPlan(path, subject,authority, new URL(admin.href.replace("/neondb?", "/other?"))));
-  assert.throws(() => loadPlan(path, "1\nOTHER=bad",authority,admin));
+  assert.throws(() =>
+    loadPlan(path, subject, authority, new URL(admin.href.replace("/neondb?", "/other?"))),
+  );
+  assert.throws(() => loadPlan(path, "1\nOTHER=bad", authority, admin));
   assert.notEqual(
     new URL(plan.DATABASE_URL).password,
     new URL(plan.MIGRATION_DATABASE_URL).password,
@@ -182,7 +188,7 @@ test("interrupted setup keeps the original target and secrets in a private profi
   }
   if (process.platform !== "win32") {
     chmodSync(join(path, "operator.env"), 0o644);
-    assert.throws(() => loadPlan(path, subject,authority, admin));
+    assert.throws(() => loadPlan(path, subject, authority, admin));
   }
 });
 
@@ -193,7 +199,7 @@ test("role provisioning is transactional, refuses occupied targets and keeps rol
     rows: [{ database, login }],
   } = await db.query("SELECT current_database() AS database, current_user AS login");
   const local = new URL("postgresql://" + login + ":fixture@localhost/" + database);
-  const plan = newPlan(local,subject,authority);
+  const plan = newPlan(local, subject, authority);
   const runtime = new URL(plan.DATABASE_URL);
   const operator = new URL(plan.MIGRATION_DATABASE_URL);
   const count = async () =>
@@ -244,7 +250,10 @@ test("role provisioning is transactional, refuses occupied targets and keeps rol
     { rolname: operator.username, elevated: false, create_schema: true, create_table: true },
     { rolname: runtime.username, elevated: false, create_schema: false, create_table: false },
   ]);
-  await assert.rejects(prepareRoles(db, local, newPlan(local,randomUUID(),authority), false), /collision/);
+  await assert.rejects(
+    prepareRoles(db, local, newPlan(local, randomUUID(), authority), false),
+    /collision/,
+  );
   const before = statements.length;
   await prepareRoles(audit, local, plan, true);
   assert.ok(!statements.slice(before).some((sql) => /CREATE ROLE|ALTER ROLE|GRANT /.test(sql)));

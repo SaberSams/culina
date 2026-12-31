@@ -72,7 +72,13 @@ export default async function Settings({
           ) : (
             <label>
               Neon Auth user ID
-              <input name="target" required autoComplete="off" maxLength={36} placeholder="User UUID from Neon Auth" />
+              <input
+                name="target"
+                required
+                autoComplete="off"
+                maxLength={36}
+                placeholder="User UUID from Neon Auth"
+              />
             </label>
           )}
           <label>

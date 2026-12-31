@@ -5,7 +5,6 @@ import { setupTarget, initializePlatform } from "../scripts/initialize.ts";
 import { requireInstallation } from "../lib/installation.ts";
 import { runtimeAccess } from "../lib/runtime-access.ts";
 
-
 const id = randomUUID();
 const runtime = "postgresql://app%2Druntime:fixture@localhost/app%2Ddb";
 const direct = "postgresql://operator:fixture@127.0.0.1/app-db";
@@ -105,7 +104,6 @@ test("only unbound legacy installations can run without an expected ID", async (
 });
 
 test("pending legacy ownership still blocks ordinary storage", async () => {
-
   const row = { matches: true, stage: "ready", owner_pending: true, claim_id: null };
   const reader = {
     async query(sql, args) {
@@ -122,7 +120,7 @@ test("pending legacy ownership still blocks ordinary storage", async () => {
     }),
     (error) => error === missing,
   );
-  row.owner_pending=false;
+  row.owner_pending = false;
   await requireInstallation(reader);
 });
 
