@@ -175,7 +175,10 @@ export async function ownerContext(context: Context) {
             );
             return rows[0]?.result;
           }
-          if (target === actor.actorId && (field("targetRole") !== "owner" || field("status") !== "active")) {
+          if (
+            target === actor.actorId &&
+            (field("targetRole") !== "owner" || field("status") !== "active")
+          ) {
             // Serialize with change_access. A legacy owner without a Neon login
             // cannot take over when the last linked owner leaves.
             await tx.query("SELECT pg_advisory_xact_lock(1129663561, 286)");

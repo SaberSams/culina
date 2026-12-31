@@ -208,7 +208,7 @@ export async function linkAccount(tx: Session, actor: string, link: Operation["l
     `SELECT 1 FROM public.manager_accounts WHERE github_id=$1 AND active
      AND NOT EXISTS (SELECT FROM culina_config.neon_accounts WHERE issuer<>$2)
      FOR UPDATE`,
-    [actor,link.issuer],
+    [actor, link.issuer],
   );
   if (check.rows.length !== 1) throw Error("Missing active member");
   await tx.query(
@@ -258,7 +258,9 @@ async function next(
     await linkAccount(tx, operation.existingActor, operation.link);
     const linkedOwner = await tx.query(
       `SELECT 1 FROM public.manager_accounts a JOIN culina_config.neon_accounts n ON a.github_id=n.actor_id
-       WHERE a.active AND a.role='owner' AND n.issuer=$1 LIMIT 1`,[operation.link.issuer]);
+       WHERE a.active AND a.role='owner' AND n.issuer=$1 LIMIT 1`,
+      [operation.link.issuer],
+    );
     if (!linkedOwner.rows.length) throw Error("Link an active owner first");
     if (stage) {
       await migrateSetup(tx, target);
@@ -290,7 +292,10 @@ async function next(
   if (stage !== "installed" && stage !== "ready") throw Error("Invalid setup state");
   await runtime.transaction(async (reader) => {
     await verifyRuntime(reader, target, challenge);
-    if ((await inspectStorage(reader, target.id, true, operation.link.issuer)) !== (current?.pending ? "claim" : "ready"))
+    if (
+      (await inspectStorage(reader, target.id, true, operation.link.issuer)) !==
+      (current?.pending ? "claim" : "ready")
+    )
       throw Error("Runtime verification failed");
   });
   return stage === "ready" ? stage : advance(tx, stage, "ready");

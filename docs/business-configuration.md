@@ -2,7 +2,7 @@
 
 ## Guided setup
 
-After [connecting a business](vercel-neon.md), sign in as the linked owner and open `/admin/setup`. Confirm the business profile, choose a theme and review active modules. Each step saves a revision. A second owner can resume from the last committed step. The example keeps its fictional profile fixed.
+After [connecting a business](vercel-neon.md), sign in as the linked owner at `/admin`. A new installation opens `/admin/setup` automatically. You can return from **Business settings → Guided setup**. Confirm the business profile, choose a theme and review active modules. Each step saves a revision. A second owner can resume from the last committed step. The example keeps its fictional profile fixed.
 
 The [settings parser](../lib/business-settings.ts) validates a versioned snapshot. Initial setup can read `BUSINESS_NAME`, `BUSINESS_TIME_ZONE`, `RECIPE_CATEGORY`, `STOCK_LOCATION`, `STOCK_NAME`, `BUSINESS_DESCRIPTION` and `BUSINESS_ACCENT` as defaults. Subsequent reads use PostgreSQL. Invalid or missing settings stop the request. For a local loopback development server only, `CULINA_DEV_ACCENT` can preview a six-digit hex color. Prices use USD.
 

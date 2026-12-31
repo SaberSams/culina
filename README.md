@@ -31,7 +31,7 @@ A failed connection never loads example records. Changing the URL selects anothe
 
 ## Customize
 
-Sign in at `/admin` and open [guided setup](docs/business-configuration.md). Choose the business type, storefront theme and modules. Owners can publish the homepage, menu and markets separately.
+Sign in at `/admin`. A new owner lands in [guided setup](docs/business-configuration.md). Choose the business type, storefront theme and modules. Owners can publish the homepage, menu and markets separately.
 
 For a custom website, start with [the public shell](app/public-shell.tsx), [styles](app/storefront.css) and [theme presets](lib/public-theme.ts). Keep the approval and visibility checks in [the page renderer](app/store-page.tsx). Put static assets in `public/`. The dashboard and database stay independent of the design.
 

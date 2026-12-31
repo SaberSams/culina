@@ -34,11 +34,11 @@ globalThis.fetch = async function localNeon(input, init) {
     "Set-Cookie": session + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + maxAge,
   });
   if (dest.pathname === "/db/auth/sign-in/email-otp") {
-    active=true;
+    active = true;
     return Response.json(payload, { headers: cookie(token, 60) });
   }
-  if (dest.pathname === "/db/auth/sign-out"){
-    active=false;
+  if (dest.pathname === "/db/auth/sign-out") {
+    active = false;
     return Response.json({ success: true }, { headers: cookie(token, 0) });
   }
   if (dest.pathname === "/db/auth/get-session")

@@ -9,6 +9,7 @@ import { connection } from "../lib/storage.ts";
 import { newPlan, runNeonSetup } from "./neon-setup.ts";
 import { withDatabase } from "../lib/db/index.ts";
 import { initializePlatform, setupTarget } from "./initialize.ts";
+import {checkSignIn} from "./check-layout.mjs";
 import { readiness } from "../lib/readiness.ts";
 
 const port = Number(process.env.CULINA_CI_PORT);
@@ -69,10 +70,10 @@ try {
   await admin.end();
 }
 // Also verify that a prepared DATABASE_URL alone selects business data.
-const publicOnly = { name: sites[0].name, vars:{DATABASE_URL:sites[0].vars.DATABASE_URL} };
-for (const { vars, adminUrl, name } of [publicOnly,...sites]) {
-  const env={...process.env,...vars};
-  if(!adminUrl){
+const publicOnly = { name: sites[0].name, vars: { DATABASE_URL: sites[0].vars.DATABASE_URL } };
+for (const { vars, adminUrl, name } of [publicOnly, ...sites]) {
+  const env = { ...process.env, ...vars };
+  if (!adminUrl) {
     delete env.NEON_AUTH_BASE_URL;
     delete env.NEON_AUTH_COOKIE_SECRET;
     delete env.APP_ORIGIN;
@@ -80,7 +81,7 @@ for (const { vars, adminUrl, name } of [publicOnly,...sites]) {
   const server = spawn(
     process.execPath,
     [
-      ...(adminUrl?["--import","./tests/fixtures/neon-transport.mjs"]:[]),
+      ...(adminUrl ? ["--import", "./tests/fixtures/neon-transport.mjs"] : []),
       "node_modules/next/dist/bin/next",
       "start",
       "-H",
@@ -105,15 +106,16 @@ for (const { vars, adminUrl, name } of [publicOnly,...sites]) {
     assert.ok(home.includes(name), "Missing connected business");
     assert.ok(!home.includes("Orchard Lane Bakery") && !home.includes("Sample bakery"));
     const signIn = await (await request("/admin/sign-in")).text();
-    if(!adminUrl){
+    if (!adminUrl) {
       assert.ok(!signIn.includes("Email me a code"));
-      assert.equal((await request("/admin/settings")).status,404);
-      assert.equal((await request("/admin/recipes")).status,404);
+      assert.equal((await request("/admin/settings")).status, 404);
+      assert.equal((await request("/admin/recipes")).status, 404);
       console.log("Verified storefront with DATABASE_URL alone");
       continue;
     }
     assert.ok(signIn.includes("Email me a code"), "Missing Neon Auth form");
     assert.equal((await request("/admin/settings")).status, 404);
+    if(process.env.CULINA_CHROME && name===sites[0].name)await checkSignIn(origin);
     const post = (path, site = origin, cookie = "") =>
       request("/api/auth/" + path, {
         method: "POST",
@@ -130,6 +132,8 @@ for (const { vars, adminUrl, name } of [publicOnly,...sites]) {
       .join("; ");
     assert.ok(cookie.includes("session_token"));
     const settings = () => request("/admin/settings", { headers: { cookie } });
+    const landing=await request("/admin",{headers:{cookie}});
+    assert.equal(landing.headers.get("location"), process.env.CULINA_CHROME && name===sites[0].name ? "/admin/overview":"/admin/setup");
     assert.equal((await settings()).status, 200, "authorized owner");
     assert.equal((await settings()).status, 200, "restored session");
     assert.equal((await post("sign-out", origin, cookie)).status, 200);

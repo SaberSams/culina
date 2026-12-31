@@ -646,8 +646,14 @@ test("owner forms reject untrusted claims and serialize audited account revision
   await db.exec(
     "RESET ROLE; INSERT INTO culina_config.neon_accounts VALUES ('101','https://test.example/db/auth','00000000-0000-4000-8000-000000000001'); SET ROLE config_runtime",
   );
-  await db.exec("RESET ROLE; INSERT INTO manager_accounts(github_id,role) VALUES ('203','owner'); SET ROLE config_runtime");
-  assert.equal(await editor.save(change(0, "101", "employee")), "last", "unlinked owners cannot take over");
+  await db.exec(
+    "RESET ROLE; INSERT INTO manager_accounts(github_id,role) VALUES ('203','owner'); SET ROLE config_runtime",
+  );
+  assert.equal(
+    await editor.save(change(0, "101", "employee")),
+    "last",
+    "unlinked owners cannot take over",
+  );
   const add = form("add", 0, {
     target: "00000000-0000-4000-8000-000000000002",
     targetRole: "owner",
