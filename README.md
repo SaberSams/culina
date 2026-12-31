@@ -11,13 +11,13 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-Open [the storefront](http://localhost:3000) or [the dashboard](http://localhost:3000/admin). Orchard Lane Bakery has two recipes, six ingredients, price history and two upcoming markets. Try a recipe, follow its product to the menu and view the market schedule. The sample is read-only. Builds regenerate its database from [fictional records](scripts/example.ts).
+Open [the storefront](http://localhost:3000) or [the dashboard](http://localhost:3000/admin). Orchard Lane Bakery has two recipes, six ingredients, price history and two upcoming markets. Try a recipe, follow its product to the menu and view the market schedule. The sample is read-only. Builds regenerate its database from [fictional records](scripts/example.ts). Market dates are relative to the build date. Rebuild to refresh them after both events have passed.
 
 For a production build, run `npm run build` followed by `npm start`. The build compiles one Next.js application. It never connects to your business database.
 
 ## Deploy
 
-Import the repository into Vercel. Choose **Next.js**, leave Root Directory at **./** and use the default install, build and output settings. For the sample, leave the database and authentication variables unset. Keep Preview free of real credentials.
+Import your copy [in Vercel](https://vercel.com/new). Choose **Next.js**, leave Root Directory at **./** and use the default install, build and output settings. For the sample, leave the database and authentication variables unset. Keep Preview free of real credentials.
 
 [Connect your business](docs/vercel-neon.md) when you're ready to save changes. Prepare an empty database once and import the three generated server settings. Neon Auth handles sign-in. Culina checks your active business membership and role.
 
@@ -32,6 +32,8 @@ A failed connection never loads example records. Changing the URL selects anothe
 ## Customize
 
 Sign in at `/admin`. A new owner lands in [guided setup](docs/business-configuration.md). Choose the business type, storefront theme and modules. Owners can publish the homepage, menu and markets separately.
+
+Bringing an existing website? Move its reusable components, styles, fonts and images into the new checkout. Keep this repository’s root configuration, lockfile, server routes and database code. Add any missing frontend dependencies individually.
 
 For a custom website, start with [the public shell](app/public-shell.tsx), [styles](app/storefront.css) and [theme presets](lib/public-theme.ts). Keep the approval and visibility checks in [the page renderer](app/store-page.tsx). Put static assets in `public/`. The dashboard and database stay independent of the design.
 

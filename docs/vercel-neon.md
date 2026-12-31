@@ -2,7 +2,7 @@
 
 ## Preview the example
 
-Import your copy as a Next.js project in Vercel. Use the repository root and defaults. On projects previously pointed at a subdirectory, clear the old root, build, install and ignored-build commands. Leave database and sign-in settings out of Preview. Visit `/`, `/menu`, `/schedule` and `/admin` to check the example. Each build creates its own synthetic snapshot.
+Import your copy as a Next.js project in Vercel. Use the repository root and defaults. You can deploy the example storefront without configuring a separate service, build token or sign-in provider. On projects previously pointed at a subdirectory, reset the project root to `./` and clear the old build, output, install and ignored-build overrides. Remove old GitHub OAuth and Culina session settings from this project after cutover. Leave database and sign-in settings out of Preview. Visit `/`, `/menu`, `/schedule` and `/admin` to check the example. Each build creates its own synthetic snapshot.
 
 ## Connect a fresh business
 

@@ -20,3 +20,7 @@ Core kitchen data, operational modules, business configuration and installation 
 4. Switch to the matching application and runtime settings. Rotate the cookie secret. Run the preflight and check owner sign-in, staff roles, public approvals, stock location and audit attribution before enabling traffic. Do not carry over old OAuth secrets or sessions.
 
 If a new setup stops, retry the same profile and inputs. Preserve the installation record. Do not reset tables, edit checksums or bootstrap replacement settings. For rollback, pause traffic, preserve changes since backup, rehearse a matching application and database restore in isolation, reconcile edits and withdrawals and verify access again. Prefer repairing forward when a downgrade would discard data.
+
+## Public brand images
+
+Configuration migration 003 stores the current re-encoded logo and homepage image separately from the settings revision. Back up the assets and configuration together. A revision records the ID and presentation metadata. It cannot recover replaced image bytes. Check public URLs after a restore and keep private recipe photos behind the dashboard authorization checks.

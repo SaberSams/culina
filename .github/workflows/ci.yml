@@ -1,7 +1,7 @@
 name: Culina CI
 on:
   push:
-    branches: [dev, main, refactor/single-app-template]
+    branches: [dev, main]
   pull_request:
     branches: [dev, main]
 permissions:
@@ -37,18 +37,11 @@ jobs:
           git fetch origin "$GITHUB_SHA"
           git checkout --detach "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
       - run: npm ci --ignore-scripts
-      - run: |
-          npm run format
-          git diff > "$RUNNER_TEMP/format.patch"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: format
-          path: ${{ runner.temp }}/format.patch
-          retention-days: 1
+      - run: npm run check
       - name: Verify a fresh development server
         run: |
           setsid npm run dev -- --hostname 127.0.0.1 --port 3156 &
@@ -58,11 +51,7 @@ jobs:
           grep -q 'Orchard Lane Bakery' "$RUNNER_TEMP/home"
           curl --fail -sS http://127.0.0.1:3156/admin/recipes -o "$RUNNER_TEMP/recipes"
           grep -q 'Oatmeal raisin' "$RUNNER_TEMP/recipes"
-      - run: npm run lint
-      - run: npm run typecheck
-        if: always()
       - run: npm run build
-        if: always()
       - name: Verify snapshot is traced on the public and dashboard routes
         run: |
           for page in .next/server/app/{page,menu/page,schedule/page,admin/\[module\]/page}.js.nft.json; do
@@ -70,16 +59,11 @@ jobs:
             grep -q 'pglite.*wasm' "$page"
           done
       - run: node scripts/smoke.mjs
-        if: always()
       - name: Verify two independent installs and Neon Auth with a local test provider
-        if: always()
         env:
           CULINA_CI_PORT: ${{ job.services.postgres.ports[5432] }}
         run: node --import tsx scripts/check-connected.mjs
-      - run: npm test
-        if: always()
       - name: Race independent PostgreSQL sessions
-        if: always()
         env:
           CULINA_CI_PORT: ${{ job.services.postgres.ports[5432] }}
         run: node --import tsx scripts/check-postgres.mjs
