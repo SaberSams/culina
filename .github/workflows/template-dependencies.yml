@@ -1,0 +1,33 @@
+name: Validate single-app dependency graph
+on:
+  push:
+    branches: [refactor/single-app-template]
+    paths: [.github/workflows/template-dependencies.yml]
+permissions:
+  contents: read
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Resolve and check the template dependency graph in isolation
+        run: |
+          cat > package.json <<'JSON'
+          {"name":"culina","private":true,"license":"Apache-2.0","type":"module","engines":{"node":"^22.14.0 || >=24.0.0"},"dependencies":{"next":"16.5.3","react":"19.3.1","react-dom":"19.3.1","pg":"8.23.1","server-only":"0.0.1","sharp":"0.35.6","@electric-sql/pglite":"0.6.3"},"devDependencies":{"@eslint/js":"10.0.1","@types/node":"22.20.8","@types/react":"19.3.3","@types/react-dom":"19.3.0","esbuild":"0.28.2","eslint":"10.17.0","globals":"17.15.0","prettier":"3.10.3","typescript":"5.9.3","typescript-eslint":"8.76.0","@types/pg":"8.23.1"}}
+          JSON
+          npm install --save-exact --ignore-scripts --no-fund --no-audit @neon/auth
+          npm install --save-dev --save-exact --ignore-scripts --no-fund --no-audit tsx
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm ls @neon/auth next tsx
+          node -e "import('@neon/auth/next/server').then(m=>console.log(Object.keys(m)))"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: template-manifest
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 1
