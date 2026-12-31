@@ -1,5 +1,7 @@
 # ADR 003 — Dashboard integration contract
 
+> Historical decision. [ADR 007](007-single-app.md) describes the current installation and distribution model. Links below refer to the earlier revision.
+
 **Historical proposal.** Issue numbers here refer to the preceding repository.
 
 An installation should be able to turn on inventory without providing a product store or production schema. A recipe reader should work for an employee without exposing prices or permitting edits. These two cases drive the separation between module registration, authorization and rendering.
@@ -8,7 +10,7 @@ This change adds compile-time contracts to the admin entry point. The integratio
 
 ## Composition and ownership
 
-Keep the [eight-package dependency graph](../../ARCHITECTURE.md#package-boundaries). The host composes public entries at its server boundary. Admin only needs auth as a peer. Its generic Services parameter lets a host provide selected domain operations without introducing database, React or framework dependencies into admin. Keep Culina peers on the same release and supply React 19 for UI and costing. A disabled screen does not remove an installed package's peer requirements.
+Keep the [eight-package dependency graph](https://github.com/SaberSams/culina/blob/0e90c50d5ac683e0c318ab0678a887e6f4c951d66007304e64c0ada52fb34bec/ARCHITECTURE.md#package-boundaries). The host composes public entries at its server boundary. Admin only needs auth as a peer. Its generic Services parameter lets a host provide selected domain operations without introducing database, React or framework dependencies into admin. Keep Culina peers on the same release and supply React 19 for UI and costing. A disabled screen does not remove an installed package's peer requirements.
 
 | Screen     | Existing building blocks                                                                                                     | Integration work                                                                             |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -24,11 +26,11 @@ Existing UI controls provide form and table primitives. Preserve individual bind
 
 ## Configuration and enablement
 
-The [admin declarations](../../packages/admin/src/index.ts) define three integration concerns.
+The [admin declarations](https://github.com/SaberSams/culina/blob/0e90c50d5ac683e0c318ab0678a887e6f4c951d66007304e64c0ada52fb34bec/packages/admin/src/index.ts) define three integration concerns.
 
 1. DashboardConfig.admin accepts existing Settings with a narrower Feature list. Pass only that member to configureAdmin. Preserve the existing name, hex colors, role allowlist and ordered navigation. Overview is readable for allowed roles and needs its own link. Inventory, recipes and purchasing require explicit feature entries.
 2. DashboardConfig.extensions registers optional costing, production and catalog destinations by key. An omitted key disables that module. Require an explicit owner decision for each operation. Never pass an extension to configureAdmin or grant access through a neighboring built-in area.
-3. DashboardRoutes and DashboardHost bind the host router and request-scoped services. Choose a Services type containing only the operations the installation supplies. The [packed consumer fixture](../../tests/fixtures/dashboard-contract.mts) demonstrates an authorized costing read.
+3. DashboardRoutes and DashboardHost bind the host router and request-scoped services. Choose a Services type containing only the operations the installation supplies. The [packed consumer fixture](https://github.com/SaberSams/culina/blob/0e90c50d5ac683e0c318ab0678a887e6f4c951d66007304e64c0ada52fb34bec/tests/fixtures/dashboard-contract.mts) demonstrates an authorized costing read.
 
 At startup, validate configuration from external data even when the application uses TypeScript. Reject unknown keys, duplicate destinations, blank labels, unsafe URLs and enabled modules missing required adapters. Match registered links to router destinations. Keep disabled modules out of navigation and reject direct requests before invoking a handler. Do not automatically enable other screens to obtain data. For example, a purchasing handler may resolve an ingredient internally without granting inventory access. Omit links to disabled destinations. Treat settings and user management as host responsibilities pending a separate policy decision.
 
@@ -46,7 +48,7 @@ The host maps session failures to sign-in, denied or disabled requests to an acc
 
 Use one dedicated PostgreSQL database per installation. The stock location is a write constraint within it. Bind both KitchenSettings.db factories to that same target. Supply a parameterized SQL tag with query and transactional batching for reads, and a fresh pool with a leased client for transactional writes. Keep cleanup and transaction ownership in kitchen. The withInstallation callback scopes dependencies and does not start a transaction.
 
-Use the db root Session/Database adapters for their documented query and transaction contracts. Keep initialization, provisioning and application migrations in an operator process using the migrations subpath. Catalog, price and production storage require host schemas. Never initialize a missing schema from a request. See [database](../database.md) and [transaction behavior](../transaction-hardening.md).
+Use the db root Session/Database adapters for their documented query and transaction contracts. Keep initialization, provisioning and application migrations in an operator process using the migrations subpath. Catalog, price and production storage require host schemas. Never initialize a missing schema from a request. See [database](https://github.com/SaberSams/culina/blob/0e90c50d5ac683e0c318ab0678a887e6f4c951d66007304e64c0ada52fb34bec/docs/database.md) and [transaction behavior](https://github.com/SaberSams/culina/blob/0e90c50d5ac683e0c318ab0678a887e6f4c951d66007304e64c0ada52fb34bec/docs/transaction-hardening.md).
 
 ## Assumptions and follow-up decisions
 

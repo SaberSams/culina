@@ -1,6 +1,6 @@
 # Dashboard module registry
 
-The [registry](../packages/admin/src/registry.ts) lists the seven implemented dashboard screens. Each key identifies a service in the [application adapters](../starter/lib/storage.ts) and the last segment of a [dashboard route](../starter/app/admin/%5Bmodule%5D/page.tsx). The table uses the persistent application's default labels and paths.
+The [registry](../lib/admin/registry.ts) lists the seven implemented dashboard screens. Each key identifies a service in the [application adapters](../lib/storage.ts) and the last segment of a [dashboard route](../app/admin/%5Bmodule%5D/page.tsx). The table uses the persistent application's default labels and paths.
 
 | Screen | Route | Shared implementation and options | Server commands |
 | --- | --- | --- | --- |
@@ -14,17 +14,17 @@ The [registry](../packages/admin/src/registry.ts) lists the seven implemented da
 
 ## Registration and access
 
-Import [the public registry entry](../packages/admin/README.md#module-registry) to inspect frozen metadata. It has no runtime imports or per-installation data. Adding a key requires a matching TypeScript module, service, server handlers and tests. The command index rejects duplicate ownership. There is no runtime plugin loader.
+Import [the public registry entry](../lib/admin/registry.ts) to inspect frozen metadata. It has no runtime imports or per-installation data. Adding a key requires a matching TypeScript module, service, server handlers and tests. The command index rejects duplicate ownership. There is no runtime plugin loader.
 
-The [settings parser](../starter/lib/business-settings.ts) and [dashboard builder](../packages/dashboard/src/configuration.ts) require unique registered IDs including `overview`. The builder puts overview first, then enabled features, then extensions, preserving the configured order within each group. Hosts can override the base path and labels. On the server, `configureModules` uses the registered option family and checks the methods required by each enabled adapter.
+The [settings parser](../lib/business-settings.ts) and [dashboard builder](../lib/dashboard/configuration.ts) require unique registered IDs including `overview`. The builder puts overview first, then enabled features, then extensions, preserving the configured order within each group. Hosts can override the base path and labels. On the server, `configureModules` uses the registered option family and checks the methods required by each enabled adapter.
 
-The registry describes the upper bound on access. Each request still needs a verified identity, an active account in the installation, an allowed role and an enabled screen. The `area` policy delegates to [the built-in role rules](../packages/auth/src/index.ts). Owners and managers can read all four built-in areas. Employees can read overview and recipes. Only owners can write, and overview is read-only. The three extensions require an owner and a positive installation decision for each operation. [Command dispatch](../packages/ui/src/module-actions.ts) resolves the target from the command and checks read access, write access and a matching GitHub actor. Keep services, credentials and unfiltered navigation on the server.
+The registry describes the upper bound on access. Each request still needs a verified identity, an active account in the installation, an allowed role and an enabled screen. The `area` policy delegates to [the built-in role rules](../lib/access.ts). Owners and managers can read all four built-in areas. Employees can read overview and recipes. Only owners can write, and overview is read-only. The three extensions require an owner and a positive installation decision for each operation. [Command dispatch](../lib/ui/module-actions.ts) resolves the target from the command and checks read access, write access and a matching active actor. Keep services, credentials and unfiltered navigation on the server.
 
 ## Request policy
 
-The [guard](../packages/admin/src/index.ts) resolves one current installation membership per private operation. The overview uses only authorized links to select metric loaders. A command must pass the same read check as its screen before the write check. Recipe photos require read access to recipes and an active card. Unknown commands and screens fail closed. Membership and command results never enter a shared cache.
+The [guard](../lib/admin/index.ts) resolves one current installation membership per private operation. The overview uses only authorized links to select metric loaders. A command must pass the same read check as its screen before the write check. Recipe photos require read access to recipes and an active card. Unknown commands and screens fail closed. Membership and command results never enter a shared cache.
 
-Use `moduleActivation` on the saved screen selection. The [storefront](../starter/lib/storage.ts) intersects that result with the public pages in version 1 settings. When catalog is disabled, home offers neither menu nor schedule, both direct URLs return 404 and the public projection performs no listing or kitchen reads. The schedule filters reviewed market events by local end time. The menu checks current recipe and claim evidence before returning eligible approved products. A withdrawn listing stays withdrawn after reactivation. The [public page editor](business-configuration.md#menu-schedule-and-navigation), preview and publication commands also require an active owner and enabled catalog. Page choices cannot grant access to a disabled screen.
+Use `moduleActivation` on the saved screen selection. The [storefront](../lib/storage.ts) intersects that result with the public pages in version 1 settings. When catalog is disabled, home offers neither menu nor schedule, both direct URLs return 404 and the public projection performs no listing or kitchen reads. The schedule filters reviewed market events by local end time. The menu checks current recipe and claim evidence before returning eligible approved products. A withdrawn listing stays withdrawn after reactivation. The [public page editor](business-configuration.md#menu-schedule-and-navigation), preview and publication commands also require an active owner and enabled catalog. Page choices cannot grant access to a disabled screen.
 
 ## Screens and backing stores
 
@@ -40,8 +40,8 @@ For example, a mobile kitchen can keep planning batches for an existing market w
 
 ## Storage and upgrades
 
-The operator runs `initialize` for core storage, which includes inventory, purchasing and recipes. `moduleStores` lists additional stores. Production needs catalog and costing storage even if both screens are hidden. This requirement grants no screen, command or public access. The [operator](../starter/scripts/configuration.ts) continues to provision all three additional stores with `initializeModules`, preserving disabled modules and their data.
+The operator runs `initialize` for core storage, which includes inventory, purchasing and recipes. `moduleStores` lists additional stores. Production needs catalog and costing storage even if both screens are hidden. This requirement grants no screen, command or public access. The [operator](../scripts/configuration.ts) continues to provision all three additional stores with `initializeModules`, preserving disabled modules and their data.
 
-The [application plan](../starter/lib/configuration.ts) checks the registry against the independent [database planner](../packages/db/src/module-plan.ts). Disagreement fails closed. The database package knows the order required by its SQL and can run independently of admin. Startup uses read-only checks. Importing the registry cannot run an installer.
+The [application plan](../lib/configuration.ts) checks the registry against the independent [database planner](../lib/db/module-plan.ts). Disagreement fails closed. The database module knows the order required by its SQL and can run independently of admin. Startup uses read-only checks. Importing the registry cannot run an installer.
 
 This change requires no migration, settings conversion or new dependency. Build admin, UI, dashboard and the host from the same revision. Older admin archives lack the registry export. To roll back, restore the previous coordinated build and keep the database and configuration intact.

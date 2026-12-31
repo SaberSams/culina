@@ -1,6 +1,5 @@
 node_modules/
 dist/
-packages/*/LICENSE
 coverage/
 *.tgz
 *.tsbuildinfo
@@ -8,9 +7,16 @@ coverage/
 .env
 .env.*
 !.env.example
+operator.env
+vercel.env
 *.pem
 .npmrc
 .DS_Store
 .eslintcache
-packages/db/src/sql.generated.ts
-packages/db/src/history.generated.ts
+lib/db/sql.generated.ts
+lib/db/history.generated.ts
+
+.next/
+next-env.d.ts
+.sample/
+.vercel/

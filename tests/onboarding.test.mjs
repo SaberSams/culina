@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { randomUUID, randomBytes } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { legacyConfiguration } from "./fixtures/legacy-configuration.mjs";
-import { installPlatform } from "../starter/scripts/configuration.ts";
-import { ownerContext } from "../starter/lib/owner.ts";
-import { modules } from "../starter/lib/business-settings.ts";
-import { readConfiguration, editConfiguration } from "../starter/lib/configuration.ts";
+import { installPlatform } from "../scripts/configuration.ts";
+import { ownerContext } from "../lib/owner.ts";
+import { modules } from "../lib/business-settings.ts";
+import { readConfiguration, editConfiguration } from "../lib/configuration.ts";
 
 const subject = "101",
-  user = { provider: "github", subject };
+  user = { provider: "account", subject };
 const profile = {
   name: "Juniper Bakery",
   businessType: "bakery",
@@ -38,7 +38,7 @@ async function fixture(t, legacy = false) {
     await legacyConfiguration(db, "fixture_runtime", subject, 3);
     await installPlatform(db, "fixture_runtime", { kind: "upgrade", importSettings: false });
   } else {
-    await installPlatform(db, "fixture_runtime", { kind: "init", ownerGithubId: subject });
+    await installPlatform(db, "fixture_runtime", { kind: "init", ownerActorId: subject });
   }
   const context = {
     db,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { configureDashboard, withDashboard } from "@sabersams/culina-admin";
+import { configureDashboard, withDashboard } from "../lib/admin/index.ts";
 import {
   enabledModules,
   isExtension,
@@ -11,12 +11,12 @@ import {
   moduleRegistry,
   moduleStores,
   resolveModuleDependencies,
-} from "@sabersams/culina-admin/registry";
-import { configureBusinessDashboard, submitModule } from "@sabersams/culina-dashboard/server";
-import { installationPlan } from "@sabersams/culina-db/installation";
-import { parseBusinessSettings } from "../starter/lib/business-settings.ts";
-import { storagePlan } from "../starter/lib/configuration.ts";
-import { createStorage } from "../starter/lib/storage.ts";
+} from "../lib/admin/registry.ts";
+import { configureBusinessDashboard, submitModule } from "../lib/dashboard/server.ts";
+import { installationPlan } from "../lib/db/installation.ts";
+import { parseBusinessSettings } from "../lib/business-settings.ts";
+import { storagePlan } from "../lib/configuration.ts";
+import { createStorage } from "../lib/storage.ts";
 
 // Independent compatibility fixture for the currently supported forms and dashboard paths.
 const commands = {
@@ -221,7 +221,7 @@ test("production backing stores confer no other screens, commands or public read
   const { config, routes } = compose(ids);
   const host = {
     routes,
-    verifiedIdentity: async () => ({ provider: "github", subject: "101" }),
+    verifiedIdentity: async () => ({ provider: "account", subject: "101" }),
     withInstallation: async (_, work) =>
       work({
         services,
@@ -284,7 +284,7 @@ test("role limits and extension decisions still guard the registered service and
   for (const [role, visible] of Object.entries(roleModules)) {
     const host = {
       routes,
-      verifiedIdentity: async () => ({ provider: "github", subject: "101" }),
+      verifiedIdentity: async () => ({ provider: "account", subject: "101" }),
       withInstallation: async (_, work) =>
         work({
           services,

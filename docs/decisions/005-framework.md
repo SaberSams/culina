@@ -1,6 +1,8 @@
 # ADR 005 — Ship one application from the Culina repository
 
-**Proposed for review** in [Phase 27.2](https://github.com/SaberSams/culina/issues/3). Applies to the standard installation. Retains the component boundaries in [ADR 001](001-package-boundaries.md), the database lineage in [ADR 002](002-database-lineage.md) and the dashboard composition in [ADR 004](004-dashboard-package.md). Changes the default distribution decision in ADR 001 once verified.
+> Historical decision. [ADR 007](007-single-app.md) describes the current installation and distribution model. Links below refer to the earlier revision.
+
+**Proposed for review** in [Phase 27.2](https://github.com/SaberSams/culina/issues/3). Applies to the standard installation. Retains the component boundaries in [ADR 001](https://github.com/SaberSams/culina/blob/0e90c50d5ac683e0c318ab0678a887e6f4c951d66007304e64c0ada52fb34bec/docs/decisions/001-package-boundaries.md), the database lineage in [ADR 002](https://github.com/SaberSams/culina/blob/0e90c50d5ac683e0c318ab0678a887e6f4c951d66007304e64c0ada52fb34bec/docs/decisions/002-database-lineage.md) and the dashboard composition in [ADR 004](https://github.com/SaberSams/culina/blob/0e90c50d5ac683e0c318ab0678a887e6f4c951d66007304e64c0ada52fb34bec/docs/decisions/004-dashboard-package.md). Changes the default distribution decision in ADR 001 once verified.
 
 ## Context
 
@@ -32,7 +34,7 @@ The registry describes each implemented ID, display name, input validator, featu
 
 Retain the read-only installation entry and operator-only migration entry. A separately managed configuration schema can use the existing application migration helper with a stable lock and append-only ledger. This avoids adding unmanaged objects to the schemas compared by the current structure check. Keep grants, migration history, advisory locks, leased sessions, revision checks, audit rows and historical records. A provisioning retry cannot add another owner. The browser wizard may report progress and consume a verified claim. It cannot run privileged SQL.
 
-Managed installations connect individual projects to the same approved Git revision. Stage candidates before assigning domains. Run installation-specific checks and any controlled migrations outside the runtime. A failed gate holds that installation. A pinned copy needs an explicit upstream revision update and the same checks. See the [migration plan](../framework-migration.md) for operational details.
+Managed installations connect individual projects to the same approved Git revision. Stage candidates before assigning domains. Run installation-specific checks and any controlled migrations outside the runtime. A failed gate holds that installation. A pinned copy needs an explicit upstream revision update and the same checks. See the [migration plan](https://github.com/SaberSams/culina/blob/0e90c50d5ac683e0c318ab0678a887e6f4c951d66007304e64c0ada52fb34bec/docs/framework-migration.md) for operational details.
 
 ## Alternatives and consequences
 

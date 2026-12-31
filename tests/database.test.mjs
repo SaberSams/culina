@@ -3,14 +3,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
-import { dedicatedClient, inventoryAt, withDatabase } from "@sabersams/culina-db";
+import { dedicatedClient, inventoryAt, withDatabase } from "../lib/db/index.ts";
 import {
   initialize,
   provision,
   migrateApplication,
   migrationManifest,
-} from "@sabersams/culina-db/migrations";
-const config = { ownerGithubId: "12345", locationId: "bakery", locationName: "Bake kitchen" };
+} from "../lib/db/migrations.ts";
+const config = { ownerActorId: "12345", locationId: "bakery", locationName: "Bake kitchen" };
 async function open(t) {
   const db = new PGlite();
   t.after(() => db.close());
@@ -32,7 +32,7 @@ test("fresh schema is seed-free, repeatable and isolated", async (t) => {
     assert.deepEqual((await a.query("select * from " + table)).rows, []);
   }
   assert.equal(await provision(a, config), "created");
-  await provision(b, { ownerGithubId: "6789", locationId: "prep", locationName: "Prep kitchen" });
+  await provision(b, { ownerActorId: "6789", locationId: "prep", locationName: "Prep kitchen" });
   await a.exec(`UPDATE locations SET name='Renamed';
  INSERT INTO ingredient_catalog(id,name,unit,unit_dimension,preferred_unit) VALUES('flour','Flour','g','mass','kg');
  INSERT INTO inventory_balances(ingredient_id,location_id,quantity) VALUES ('flour','bakery',123.45678);
@@ -59,7 +59,7 @@ test("fresh schema is seed-free, repeatable and isolated", async (t) => {
     { github_id: "6789" },
   ]);
   assert.deepEqual((await b.query("SELECT * FROM ingredient_catalog")).rows, []);
-  await assert.rejects(provision(a, { ...config, ownerGithubId: "222" }), /Conflicting/);
+  await assert.rejects(provision(a, { ...config, ownerActorId: "222" }), /Conflicting/);
   await a.exec("UPDATE manager_accounts SET active=false");
   await assert.rejects(provision(a, config), /Conflicting/);
 });
@@ -205,7 +205,7 @@ test("a one-use pool closes on connect failure, rollback and success", async () 
 test("002 upgrades 001 atomically, preserves history and rejects invalid raw quantities", async (t) => {
   const db = await open(t);
   const source = (name) =>
-    readFileSync(new URL("../packages/db/sql/" + name + ".sql", import.meta.url), "utf8").replace(
+    readFileSync(new URL("../lib/db/sql/" + name + ".sql", import.meta.url), "utf8").replace(
       /\r\n/g,
       "\n",
     );

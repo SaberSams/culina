@@ -1,17 +1,12 @@
-import {
-  moduleIds,
-  moduleRegistry,
-  moduleForCommand,
-  isExtension,
-} from "@sabersams/culina-admin/registry";
+import { moduleIds, moduleRegistry, moduleForCommand, isExtension } from "../lib/admin/registry.ts";
 import { PGlite } from "@electric-sql/pglite";
-import { initialize, initializeModules, provision } from "@sabersams/culina-db/migrations";
-import { priceBook } from "@sabersams/culina-costing/prices";
+import { initialize, initializeModules, provision } from "../lib/db/migrations.ts";
+import { priceBook } from "../lib/costing/prices.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
-import { renderModule, submitModule, recipePhoto } from "@sabersams/culina-ui/modules";
-import { createKitchen } from "@sabersams/culina-kitchen";
+import { renderModule, submitModule, recipePhoto } from "../lib/ui/modules.tsx";
+import { createKitchen } from "../lib/kitchen/index.ts";
 import { randomUUID } from "node:crypto";
 
 const form = (values = {}) => {
@@ -140,7 +135,7 @@ function fixture(role = "owner") {
   };
   const host = {
     routes: { href: (key) => dest(key).href, invalidate: async (...args) => refresh.push(args) },
-    verifiedIdentity: async () => ({ provider: "github", subject: "42" }),
+    verifiedIdentity: async () => ({ provider: "account", subject: "42" }),
     withInstallation: (_, work) => work(scope),
   };
   const render = async (module, query) =>
@@ -198,7 +193,7 @@ test("disabled modules, hidden metrics, revoked users and read-only access fail 
   assert.doesNotMatch(await render("catalog"), /Save product/);
   assert.equal((await submit("draft", form())).ok, false);
   scope.config.admin.features.push("inventory");
-  host.verifiedIdentity = async () => ({ provider: "google", subject: "42" });
+  host.verifiedIdentity = async () => ({ provider: "example", subject: "42" });
   assert.equal((await submit("ingredient", form())).ok, false);
   scope.lookup = async () => null;
   assert.equal((await submit("ingredient", form())).ok, false);
@@ -283,7 +278,7 @@ test("a new installation can price ingredients before creating its first recipe"
   const db = new PGlite();
   t.after(() => db.close());
   await initialize(db);
-  await provision(db, { ownerGithubId: "42", locationId: "store", locationName: "Kitchen" });
+  await provision(db, { ownerActorId: "42", locationId: "store", locationName: "Kitchen" });
   await initializeModules(db, {
     locationId: "store",
     schema: "ops",
@@ -548,7 +543,7 @@ test("independent databases isolate identical actors, records, photos and retry 
     const db = new PGlite();
     t.after(() => db.close());
     await initialize(db);
-    await provision(db, { ownerGithubId: "42", locationId: "store", locationName: name });
+    await provision(db, { ownerActorId: "42", locationId: "store", locationName: name });
     await db.query(
       "INSERT INTO ingredient_catalog(id,name,unit,unit_dimension,preferred_unit) VALUES ('flour',$1,'g','mass','g')",
       [name],

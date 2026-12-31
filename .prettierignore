@@ -1,12 +1,13 @@
 node_modules
 **/dist
 package-lock.json
-# Frozen Phase 13 review and evidence
+# Preserve the line wrapping in long reference tables.
 ARCHITECTURE.md
 docs/*.md
 docs/decisions/
-!docs/releases.md
-packages/db/src/sql.generated.ts
-packages/db/src/history.generated.ts
+lib/db/sql.generated.ts
+lib/db/history.generated.ts
 **/.next
 **/next-env.d.ts
+
+.sample/

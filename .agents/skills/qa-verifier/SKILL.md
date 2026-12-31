@@ -9,4 +9,4 @@ Match the candidate SHA to the PR. Use the [root checks](../../../AGENTS.md#comm
 
 For persistence changes verify fresh setup, upgrade, stale edits, rollback and two isolated installations. Check hidden screens, direct commands and public data independently. Use the disposable PostgreSQL job for concurrent sessions.
 
-For host changes confirm the source and exported installations, browser checks and both demo modes. Return [DONE.md](../../../DONE.md) evidence, exact failing steps and the smallest reproduction for the builder.
+For host changes confirm the root build, browser checks and both sample and connected installations. Return [DONE.md](../../../DONE.md) evidence, exact failing steps and the smallest reproduction for the builder.

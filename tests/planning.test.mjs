@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createPlanner } from "@sabersams/culina-costing/planning";
+import { createPlanner } from "../lib/costing/planning.mjs";
 
 function fixture(unit) {
   const input = {

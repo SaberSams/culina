@@ -4,25 +4,25 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createNextDashboardHost } from "@sabersams/culina-dashboard/server";
-import { createStorage } from "../starter/lib/storage.ts";
-import { publicConfig } from "../starter/lib/config.ts";
+import { createNextDashboardHost } from "../lib/dashboard/server.ts";
+import { createStorage } from "../lib/storage.ts";
+import { publicConfig } from "../lib/config.ts";
 import { PGlite } from "@electric-sql/pglite";
-import { initialize, initializeModules, provision } from "@sabersams/culina-db/migrations";
-import { checkInstallation } from "@sabersams/culina-db/installation";
-import { installPlatform, migrateConfiguration } from "../starter/scripts/configuration.ts";
+import { initialize, initializeModules, provision } from "../lib/db/migrations.ts";
+import { checkInstallation } from "../lib/db/installation.ts";
+import { installPlatform, migrateConfiguration } from "../scripts/configuration.ts";
 import {
   ConfigurationConflict,
   editConfiguration,
   readConfiguration,
   storagePlan,
-} from "../starter/lib/configuration.ts";
+} from "../lib/configuration.ts";
 
 const runtime = "config_runtime";
-const init = { kind: "init", ownerGithubId: "101" };
+const init = { kind: "init", ownerActorId: "101" };
 const upgrade = { kind: "upgrade", importSettings: false };
 const legacy = { kind: "upgrade", importSettings: true };
-const owner = { provider: "github", subject: "101" };
+const owner = { provider: "account", subject: "101" };
 const editor = (db, actor = owner, invalidate = assert.fail) => ({
   db,
   verifySession: async () => actor,
@@ -86,7 +86,7 @@ test("fresh setup imports once, excludes secrets and overrides, and keeps startu
   for (const mode of [init, upgrade, legacy]) await installPlatform(db, runtime, mode);
   assert.deepEqual(await audit(db), history);
   await assert.rejects(
-    installPlatform(db, runtime, { ...init, ownerGithubId: "202" }),
+    installPlatform(db, runtime, { ...init, ownerActorId: "202" }),
     /Conflicting/,
   );
   await db.exec("SET ROLE config_runtime");
@@ -131,7 +131,7 @@ test("pre-settings installation requires explicit import, rolls back interruptio
   preferences(t);
   const db = await database(t);
   await initialize(db, { kind: "fresh", runtimeRole: runtime });
-  await provision(db, { ownerGithubId: "101", locationId: "mill", locationName: "Original" });
+  await provision(db, { ownerActorId: "101", locationId: "mill", locationName: "Original" });
   await initializeModules(db, {
     schema: "operations",
     locationId: "mill",
@@ -257,7 +257,7 @@ test("edits reject incompatible current and proposed stores, including hidden de
 test("configuration migration composes with the original adoption path without provisioning", async (t) => {
   preferences(t);
   const db = await database(t);
-  await db.exec(readFileSync("packages/db/sql/baseline.sql", "utf8"));
+  await db.exec(readFileSync("lib/db/sql/baseline.sql", "utf8"));
   await db.exec(`INSERT INTO manager_accounts(github_id,role) VALUES ('909','owner');
     INSERT INTO locations(id,name) VALUES ('mill','Original'),('other','Historical');
     INSERT INTO ingredient_catalog(id,name,unit,unit_dimension,preferred_unit) VALUES ('oats','Oats','g','mass','g');
@@ -285,7 +285,7 @@ test("only a verified, active local owner can edit a valid profile at the expect
   await installPlatform(a, runtime, init);
   const b = await database(t);
   process.env.BUSINESS_NAME = "Fictional Stand";
-  await installPlatform(b, runtime, { ...init, ownerGithubId: "202" });
+  await installPlatform(b, runtime, { ...init, ownerActorId: "202" });
   await a.exec(`INSERT INTO manager_accounts(github_id,role,active) VALUES
     ('303','owner',false),('404','manager',true),('505','employee',true)`);
   const initial = await readConfiguration(a);
@@ -298,7 +298,7 @@ test("only a verified, active local owner can edit a valid profile at the expect
   };
   for (const actor of [
     null,
-    { provider: "google", subject: "101" },
+    { provider: "example", subject: "101" },
     ...["invalid", "202", "303", "404", "505"].map((subject) => ({
       ...owner,
       subject,
@@ -434,8 +434,8 @@ test("two installations keep public approvals, recipe cards and batch references
   async function install(name, subject) {
     process.env.BUSINESS_NAME = name;
     const db = await database(t);
-    await installPlatform(db, runtime, { kind: "init", ownerGithubId: subject });
-    const user = { provider: "github", subject },
+    await installPlatform(db, runtime, { kind: "init", ownerActorId: subject });
+    const user = { provider: "account", subject },
       initial = await readConfiguration(db);
     async function request(identity = user) {
       const { settings } = await readConfiguration(db);
@@ -599,7 +599,7 @@ test("owner forms reject untrusted claims and serialize audited account revision
   preferences(t);
   const db = await database(t);
   await installPlatform(db, runtime, init);
-  const { ownerContext } = await import("../starter/lib/owner.ts");
+  const { ownerContext } = await import("../lib/owner.ts");
   const context = {
     db,
     origin: "https://a.test",
@@ -643,7 +643,22 @@ test("owner forms reject untrusted claims and serialize audited account revision
   assert.equal((await editor.read()).accessRevision, 0);
   assert.equal(await editor.save(change(0, "101", "manager")), "last");
   assert.equal(await editor.save(change(0, "101", "owner", "inactive")), "last");
-  const add = form("add", 0, { target: "202", targetRole: "owner", status: "active" });
+  await db.exec(
+    "RESET ROLE; INSERT INTO culina_config.neon_accounts VALUES ('101','https://test.example/db/auth','00000000-0000-4000-8000-000000000001'); SET ROLE config_runtime",
+  );
+  await db.exec(
+    "RESET ROLE; INSERT INTO manager_accounts(github_id,role) VALUES ('203','owner'); SET ROLE config_runtime",
+  );
+  assert.equal(
+    await editor.save(change(0, "101", "employee")),
+    "last",
+    "unlinked owners cannot take over",
+  );
+  const add = form("add", 0, {
+    target: "00000000-0000-4000-8000-000000000002",
+    targetRole: "owner",
+    status: "active",
+  });
   for (const key of ["role", "actor", "installation", "enabledModules"]) {
     add.set(key, "owner");
     assert.equal(await editor.save(add), "invalid");
@@ -655,7 +670,7 @@ test("owner forms reject untrusted claims and serialize audited account revision
   );
   assert.equal(await editor.save(add), "saved");
   assert.equal(await editor.save(add), "conflict");
-  assert.equal(await editor.save(change(1, "202", "employee")), "saved");
+  assert.equal(await editor.save(change(1, "1000000000000000000", "employee")), "saved");
   assert.equal(await editor.save(change(2, "101", "employee")), "last");
   const selected = form("modules", 1, { overview: "on", production: "on" });
   assert.equal(await editor.save(selected), "saved");
@@ -669,13 +684,16 @@ test("owner forms reject untrusted claims and serialize audited account revision
       "SELECT actor,target,prior_role,new_role FROM culina_config.access_audit ORDER BY revision",
     ),
     [
-      { actor: "101", target: "202", prior_role: null, new_role: "owner" },
-      { actor: "101", target: "202", prior_role: "owner", new_role: "employee" },
+      { actor: "101", target: "1000000000000000000", prior_role: null, new_role: "owner" },
+      { actor: "101", target: "1000000000000000000", prior_role: "owner", new_role: "employee" },
     ],
   );
   await db.exec("ALTER TABLE culina_config.access_audit ADD CHECK(revision<3)");
-  await assert.rejects(editor.save(change(2, "202", "owner")));
-  assert.equal((await editor.read()).members.find((m) => m.id === "202").role, "employee");
+  await assert.rejects(editor.save(change(2, "1000000000000000000", "owner")));
+  assert.equal(
+    (await editor.read()).members.find((m) => m.id === "1000000000000000000").role,
+    "employee",
+  );
 });
 
 test("configuration 001 upgrades once without importing again and failed upgrades roll back", async (t) => {
@@ -704,8 +722,8 @@ test("configuration 001 upgrades once without importing again and failed upgrade
 test("002 upgrade and public image edits preserve prior bytes on failed replace and isolate installations", async (t) => {
   preferences(t);
   const { default: sharp } = await import("sharp");
-  const { ownerContext } = await import("../starter/lib/owner.ts");
-  const { publicImage } = await import("../starter/lib/brand-images.ts");
+  const { ownerContext } = await import("../lib/owner.ts");
+  const { publicImage } = await import("../lib/brand-images.ts");
   const a = await database(t),
     b = await database(t);
   await legacyConfiguration(a, runtime, owner.subject, 2);
@@ -803,8 +821,8 @@ test("002 upgrade and public image edits preserve prior bytes on failed replace 
 test("website publication isolates drafts, rejects stale previews and refreshes only after commit", async (t) => {
   preferences(t);
   delete process.env.CULINA_DEV_ACCENT;
-  const { ownerContext } = await import("../starter/lib/owner.ts");
-  const { draftFields } = await import("../starter/lib/website.ts");
+  const { ownerContext } = await import("../lib/owner.ts");
+  const { draftFields } = await import("../lib/website.ts");
   const a = await database(t),
     b = await database(t);
   for (const db of [a, b]) await installPlatform(db, runtime, init);
@@ -919,7 +937,7 @@ test("website publication isolates drafts, rejects stale previews and refreshes 
 test("owners publish a revision of page choices without changing homepage or listing approvals", async (t) => {
   preferences(t);
   delete process.env.CULINA_DEV_ACCENT;
-  const { ownerContext } = await import("../starter/lib/owner.ts");
+  const { ownerContext } = await import("../lib/owner.ts");
   const db = await database(t);
   await installPlatform(db, runtime, init);
   const refresh = [];
@@ -1004,8 +1022,8 @@ test("signed preset switches and operator upgrades preserve branding, drafts and
   preferences(t);
   delete process.env.CULINA_DEV_ACCENT;
   const { default: sharp } = await import("sharp");
-  const { prepareImage, publicImage } = await import("../starter/lib/brand-images.ts");
-  const { ownerContext } = await import("../starter/lib/owner.ts");
+  const { prepareImage, publicImage } = await import("../lib/brand-images.ts");
+  const { ownerContext } = await import("../lib/owner.ts");
   const db = await database(t);
   await installPlatform(db, runtime, init);
   const { settings } = await readConfiguration(db);

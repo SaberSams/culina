@@ -5,12 +5,8 @@ import {
   applyStorefrontPreset,
   parseBusinessSettings,
   upgradeBusinessSettings,
-} from "../starter/lib/business-settings.ts";
-import {
-  storefrontPresets,
-  resolvePublicTheme,
-  defaultTheme,
-} from "../starter/lib/public-theme.ts";
+} from "../lib/business-settings.ts";
+import { storefrontPresets, resolvePublicTheme, defaultTheme } from "../lib/public-theme.ts";
 
 const legacy = {
   schemaVersion: 0,
@@ -231,7 +227,7 @@ test("server and unknown keys fail without exposing their values", () => {
 // Run each installation with an isolated environment and no external database.
 function resolve(env, source, ok = true) {
   const script = `
-    import { publicConfig, resolveBusinessSettings } from "./starter/lib/config.ts";
+    import { publicConfig, resolveBusinessSettings } from "./lib/config.ts";
     const input = JSON.parse(process.argv[1]);
     const data = input === "host" ? publicConfig(resolveBusinessSettings("bootstrap")) : resolveBusinessSettings(input);
     console.log(JSON.stringify(data));

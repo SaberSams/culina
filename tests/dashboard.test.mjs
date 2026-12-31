@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createElement as h } from "react";
 import { renderToStaticMarkup as html } from "react-dom/server";
-import { configureDashboard, withDashboard } from "@sabersams/culina-admin";
-import { AdminTheme, Dashboard, DashboardState } from "@sabersams/culina-ui";
-import { Field, FormSection, TableRegion } from "@sabersams/culina-ui/controls";
+import { configureDashboard, withDashboard } from "../lib/admin/index.ts";
+import { AdminTheme, Dashboard, DashboardState } from "../lib/ui/index.tsx";
+import { Field, FormSection, TableRegion } from "../lib/ui/controls.tsx";
 
 function fixture(role = "owner") {
   const config = {
@@ -30,7 +30,7 @@ function fixture(role = "owner") {
   };
   const host = {
     routes: { href: (key) => "/" + key, invalidate: async () => {} },
-    verifiedIdentity: async () => ({ provider: "github", subject: "42" }),
+    verifiedIdentity: async () => ({ provider: "account", subject: "42" }),
     withInstallation: async (_, work) => work(scope),
   };
   return { host, scope, config };
@@ -120,7 +120,7 @@ test("fresh principal and operation checks fail closed", async () => {
   config.admin.roles = ["employee"];
   assert.equal(await read(), null);
   config.admin.roles = ["owner"];
-  host.verifiedIdentity = async () => ({ provider: "google", subject: "42" });
+  host.verifiedIdentity = async () => ({ provider: "example", subject: "42" });
   assert.equal(await withDashboard(host, {}, "recipes", "write", assert.fail), null);
   scope.lookup = async () => ({ active: false, actorId: "42", role: "owner" });
   assert.equal(await read(), null);

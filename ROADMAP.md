@@ -1,10 +1,10 @@
 # Culina roadmap
 
-The [framework tracker](https://github.com/SaberSams/culina/issues/1) records dependencies, acceptance criteria and verification. See the [architecture decision](docs/decisions/005-framework.md) and [migration plan](docs/framework-migration.md) for the proposed transition.
+The [framework tracker](https://github.com/SaberSams/culina/issues/1) records dependencies, acceptance criteria and verification. See the [single-app decision](docs/decisions/007-single-app.md) for the current distribution model.
 
 ## Existing implementation
 
-The repository contains nine TypeScript workspaces, a Next.js starter, a separate demo and a synthetic reference installation. The dashboard supports overview, inventory, purchasing, recipes, costing, production and catalog. Market listings cover events. Employee scheduling, online ordering, POS and a full reporting suite remain future work.
+The repository contains one Next.js application with a read-only synthetic bakery and an optional persistent PostgreSQL connection. The dashboard supports overview, inventory, purchasing, recipes, costing, production and catalog. Market listings cover events. Employee scheduling, online ordering, POS and a full reporting suite remain future work.
 
 ## Planned milestones
 
@@ -15,4 +15,4 @@ The repository contains nine TypeScript workspaces, a Next.js starter, a separat
 - [31 — Deployment and updates](https://github.com/SaberSams/culina/milestone/5) coordinates independent projects, checks compatibility and rehearses recovery.
 - [32 — Production readiness](https://github.com/SaberSams/culina/milestone/6) qualifies a release for explicit approval.
 
-The [package release notes](docs/release-0.2.0.md) describe the earlier distribution model. Historical issue numbers and publication records from the preceding repository are separate from this tracker.
+The milestones reflect the original plan. Reconcile open installation and release tasks with the single-app decision before implementation.

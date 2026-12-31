@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { resolvePrincipal, permits } from "@sabersams/culina-auth";
-import { configureAdmin } from "@sabersams/culina-admin";
-import { AdminTheme, Dashboard, Metrics } from "@sabersams/culina-ui";
+import { resolvePrincipal, permits } from "../lib/access.ts";
+import { configureAdmin } from "../lib/admin/index.ts";
+import { AdminTheme, Dashboard, Metrics } from "../lib/ui/index.tsx";
 
 const config = {
   name: "Bakery",
@@ -21,31 +21,31 @@ const config = {
 test("provider namespaces stay distinct and revocation is immediate", async () => {
   let active = true;
   const lookup = async ({ provider, subject }) =>
-    provider === "github" && subject === "123"
+    provider === "account" && subject === "123"
       ? { active, role: "owner", actorId: "internal" }
       : null;
-  assert.deepEqual(await resolvePrincipal("github", "123", lookup), {
+  assert.deepEqual(await resolvePrincipal("account", "123", lookup), {
     actorId: "internal",
     role: "owner",
   });
-  assert.equal(await resolvePrincipal("google", "123", lookup), null);
+  assert.equal(await resolvePrincipal("example", "123", lookup), null);
   assert.equal(
     (
-      await resolvePrincipal("google", "123", async (id) => ({
+      await resolvePrincipal("example", "123", async (id) => ({
         actorId: id.provider + "-" + id.subject,
         active: true,
         role: "manager",
       }))
     ).actorId,
-    "google-123",
+    "example-123",
   );
   active = false;
-  assert.equal(await resolvePrincipal("github", "123", lookup), null);
+  assert.equal(await resolvePrincipal("account", "123", lookup), null);
   for (const subject of ["123x", 123, undefined, "", "name@example.com"])
-    assert.equal(await resolvePrincipal("github", subject, assert.fail), null);
+    assert.equal(await resolvePrincipal("account", subject, assert.fail), null);
   assert.equal(await resolvePrincipal("unknown", "123", assert.fail), null);
   assert.equal(
-    await resolvePrincipal("github", "123", async () => ({
+    await resolvePrincipal("account", "123", async () => ({
       actorId: "123",
       role: "superuser",
       active: true,
@@ -53,7 +53,7 @@ test("provider namespaces stay distinct and revocation is immediate", async () =
     null,
   );
   await assert.rejects(
-    resolvePrincipal("github", "123", async () => {
+    resolvePrincipal("account", "123", async () => {
       throw Error("offline");
     }),
     /offline/,

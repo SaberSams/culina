@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { moduleIds, moduleRegistry } from "@sabersams/culina-admin/registry";
-import { createNextDashboardHost } from "@sabersams/culina-dashboard/server";
-import { createStorage } from "../starter/lib/storage.ts";
+import { moduleIds, moduleRegistry } from "../lib/admin/registry.ts";
+import { createNextDashboardHost } from "../lib/dashboard/server.ts";
+import { createStorage } from "../lib/storage.ts";
 
 const origin = "https://bakery.example.test";
 const id = randomUUID();
@@ -170,7 +170,7 @@ function fixture(enabledModules = moduleIds) {
     origin,
     verifySession: async () => {
       state.verified++;
-      return state.access === "anonymous" ? null : { provider: "github", subject: "101" };
+      return state.access === "anonymous" ? null : { provider: "account", subject: "101" };
     },
     lookup: async () => {
       state.lookups++;

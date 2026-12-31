@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { parseEnv } from "node:util";
 import { PGlite } from "@electric-sql/pglite";
-import { neonDirect } from "../starter/lib/neon.mjs";
-import { exportRuntime, loadPlan, newPlan, prepareRoles } from "../starter/scripts/neon-setup.ts";
+import { neonDirect } from "../lib/neon.mjs";
+import { exportRuntime, loadPlan, newPlan, prepareRoles } from "../scripts/neon-setup.ts";
 
 // Offline metadata only. No driver receives a provider hostname.
 const host = "ep-culina-fixture.us-west-2.aws.neon.tech";
@@ -61,19 +61,25 @@ function run(env, args, status) {
   assert.equal(result.status, status, result.stderr);
   return result.stdout.trim();
 }
-const build = ["starter/scripts/vercel-build.ts"];
+const build = [
+  "--input-type=module",
+  "-e",
+  'import {databaseUrl} from "./lib/config.ts"; databaseUrl("DATABASE_URL");',
+];
+const authority = "https://auth.example/neondb/auth";
+const subject = "00000000-0000-4000-8000-000000000001";
 const runtime = [
   "--input-type=module",
   "-e",
   `
-  import { databaseUrl } from "./starter/lib/config.ts";
+  import { databaseUrl } from "./lib/config.ts";
   const u = new URL(databaseUrl("DATABASE_URL"));
   if (decodeURIComponent(u.password)!==process.env[(process.env.CULINA_NEON_PREFIX ? "FOOD_" : "")+"PGPASSWORD"]) throw Error("Invalid password encoding");
   console.log(u.hostname + u.search);
 `,
 ];
 
-test("Vercel build and runtime accept one Neon integration and upgrade TLS without using a legacy URL", () => {
+test("Vercel connections accept one Neon integration and upgrade TLS without using a legacy URL", () => {
   const prefixed = Object.fromEntries(
     Object.entries(linked).map(([key, value]) => ["FOOD_" + key, value]),
   );
@@ -84,8 +90,8 @@ test("Vercel build and runtime accept one Neon integration and upgrade TLS witho
     run(env, build, 0);
     assert.equal(run(env, runtime, 0), host + "?sslmode=verify-full&channel_binding=require");
   }
-  run({ ...production, ...linked }, ["apps/demo/vercel-build.mjs"], 1);
-  run({ ...production, ...linked }, ["starter/scripts/neon.ts"], 1);
+
+  run({ ...production, ...linked }, ["scripts/neon.ts"], 1);
 });
 
 test("mismatched, ambiguous, elevated, public or preview credentials fail closed", () => {
@@ -148,30 +154,32 @@ test("interrupted setup keeps the original target and secrets in a private profi
   const dir = mkdtempSync(join(tmpdir(), "culina-neon-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "profile");
-  assert.throws(() => loadPlan(path, "101"));
-  const { plan, resume } = loadPlan(path, "101", admin);
+  assert.throws(() => loadPlan(path, subject, authority));
+  const { plan, resume } = loadPlan(path, subject, authority, admin);
   assert.equal(resume, false);
-  const again = loadPlan(path, "101", admin);
+  const again = loadPlan(path, subject, authority, admin);
   assert.equal(again.resume, true);
   assert.deepEqual(again.plan, plan);
-  assert.throws(() => loadPlan(path, "102", admin));
+  assert.throws(() => loadPlan(path, randomUUID(), authority, admin));
   assert.throws(() =>
-    loadPlan(path, "101", new URL(admin.href.replace("ep-culina", "ep-elsewhere"))),
+    loadPlan(path, subject, authority, new URL(admin.href.replace("ep-culina", "ep-elsewhere"))),
   );
-  assert.throws(() => loadPlan(path, "101", new URL(admin.href.replace("/neondb?", "/other?"))));
-  assert.throws(() => loadPlan(path, "1\nOTHER=bad", admin));
+  assert.throws(() =>
+    loadPlan(path, subject, authority, new URL(admin.href.replace("/neondb?", "/other?"))),
+  );
+  assert.throws(() => loadPlan(path, "1\nOTHER=bad", authority, admin));
   assert.notEqual(
     new URL(plan.DATABASE_URL).password,
     new URL(plan.MIGRATION_DATABASE_URL).password,
   );
   exportRuntime(path, plan);
   exportRuntime(path, plan);
-  assert.throws(() => exportRuntime(path, { ...plan, SESSION_KEY: "ab".repeat(32) }));
+  assert.throws(() => exportRuntime(path, { ...plan, NEON_AUTH_COOKIE_SECRET: "ab".repeat(32) }));
   const imported = parseEnv(readFileSync(join(path, "vercel.env"), "utf8"));
   assert.deepEqual(Object.keys(imported).sort(), [
-    "CULINA_INSTALLATION_ID",
     "DATABASE_URL",
-    "SESSION_KEY",
+    "NEON_AUTH_BASE_URL",
+    "NEON_AUTH_COOKIE_SECRET",
   ]);
   for (const name of ["operator.env", "vercel.env"]) {
     const file = join(path, name);
@@ -180,7 +188,7 @@ test("interrupted setup keeps the original target and secrets in a private profi
   }
   if (process.platform !== "win32") {
     chmodSync(join(path, "operator.env"), 0o644);
-    assert.throws(() => loadPlan(path, "101", admin));
+    assert.throws(() => loadPlan(path, subject, authority, admin));
   }
 });
 
@@ -191,7 +199,7 @@ test("role provisioning is transactional, refuses occupied targets and keeps rol
     rows: [{ database, login }],
   } = await db.query("SELECT current_database() AS database, current_user AS login");
   const local = new URL("postgresql://" + login + ":fixture@localhost/" + database);
-  const plan = newPlan(local, "101");
+  const plan = newPlan(local, subject, authority);
   const runtime = new URL(plan.DATABASE_URL);
   const operator = new URL(plan.MIGRATION_DATABASE_URL);
   const count = async () =>
@@ -242,7 +250,10 @@ test("role provisioning is transactional, refuses occupied targets and keeps rol
     { rolname: operator.username, elevated: false, create_schema: true, create_table: true },
     { rolname: runtime.username, elevated: false, create_schema: false, create_table: false },
   ]);
-  await assert.rejects(prepareRoles(db, local, newPlan(local, "202"), false), /collision/);
+  await assert.rejects(
+    prepareRoles(db, local, newPlan(local, randomUUID(), authority), false),
+    /collision/,
+  );
   const before = statements.length;
   await prepareRoles(audit, local, plan, true);
   assert.ok(!statements.slice(before).some((sql) => /CREATE ROLE|ALTER ROLE|GRANT /.test(sql)));

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canonicalUnit } from "../packages/core/dist/units.js";
+import { canonicalUnit } from "../lib/core/units.ts";
 
 for (const [dimension, unit] of Object.entries({ mass: "g", volume: "L", count: "each" })) {
   test("base unit for " + dimension, () => assert.equal(canonicalUnit(dimension), unit));
