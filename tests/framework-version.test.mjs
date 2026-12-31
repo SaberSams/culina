@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
-import { frameworkVersion, parseFrameworkVersion } from "../starter/lib/version.ts";
+import { frameworkVersion, parseFrameworkVersion } from "../lib/version.ts";
 
 test("framework versions use a stable triple or a numbered development channel", () => {
   for (const version of ["0.0.0-dev.0", "1.3.8-preview.4", "1.0.0-rc.1", "12.3.0"])
@@ -25,7 +25,7 @@ test("framework versions use a stable triple or a numbered development channel",
 test("the operator reads the same version without repository metadata or secrets", () => {
   const args = ["--experimental-strip-types", "scripts/version.ts"];
   const output = execFileSync(process.execPath, args, {
-    cwd: "starter",
+    cwd: ".",
     encoding: "utf8",
     env: { npm_package_version: "ignored", SESSION_KEY: "fixture-only" },
   });

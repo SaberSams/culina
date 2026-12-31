@@ -6,7 +6,9 @@ ARCHITECTURE.md
 docs/*.md
 docs/decisions/
 !docs/releases.md
-packages/db/src/sql.generated.ts
-packages/db/src/history.generated.ts
+lib/db/sql.generated.ts
+lib/db/history.generated.ts
 **/.next
 **/next-env.d.ts
+
+.sample/

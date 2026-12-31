@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import sharp from "sharp";
-import { maxImageBytes, prepareImage, publicImage } from "../starter/lib/brand-images.ts";
-import { readOwnerForm } from "../starter/lib/upload.ts";
-import { assetPath } from "../starter/lib/public-theme.ts";
+import { maxImageBytes, prepareImage, publicImage } from "../lib/brand-images.ts";
+import { readOwnerForm } from "../lib/upload.ts";
+import { assetPath } from "../lib/public-theme.ts";
 const create = (width, height) =>
   sharp({ create: { width, height, channels: 3, background: "#474424" } });
 const file = (bytes, type = "image/png") => new File([bytes], "../../private.png", { type });

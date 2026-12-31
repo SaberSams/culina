@@ -7,11 +7,11 @@ import {
   defaultTheme,
   resolvePublicTheme,
   storefrontPresets,
-} from "../starter/lib/public-theme.ts";
+} from "../lib/public-theme.ts";
 
 // Compile the real server component in isolation. Only React and the theme contract belong here.
 const bundle = await build({
-  entryPoints: ["starter/app/public-shell.tsx"],
+  entryPoints: ["app/public-shell.tsx"],
   bundle: true,
   write: false,
   format: "esm",
@@ -46,8 +46,8 @@ const presets = Object.keys(storefrontPresets).filter((id) => id !== "classic");
 
 test("public profiles and fallback render deterministically without installation services", () => {
   assert.deepEqual(Object.keys(bundle.metafile.inputs).sort(), [
-    "starter/app/public-shell.tsx",
-    "starter/lib/public-theme.ts",
+    "app/public-shell.tsx",
+    "lib/public-theme.ts",
   ]);
   const a = render(truck);
   const b = render(bakery);

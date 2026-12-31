@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { withTransaction } from "../packages/kitchen/dist/transaction.js";
-import { isDecimal } from "../packages/kitchen/dist/decimal-validation.mjs";
+import { withTransaction } from "../lib/kitchen/transaction.ts";
+import { isDecimal } from "../lib/kitchen/decimal-validation.mjs";
 
 const begin = "BEGIN ISOLATION LEVEL READ COMMITTED";
 

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { estimate, margin, validDay, pacificDay } from "@sabersams/culina-costing";
-import { createPlanner } from "@sabersams/culina-costing/planning";
-import { freezeCosts } from "@sabersams/culina-costing/prices";
+import { estimate, margin, validDay, pacificDay } from "../lib/costing/index.ts";
+import { createPlanner } from "../lib/costing/planning.mjs";
+import { freezeCosts } from "../lib/costing/prices.mjs";
 const day = "2026-01-02";
 const quote = {
   ingredientId: "flour",

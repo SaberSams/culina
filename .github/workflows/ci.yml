@@ -1,32 +1,18 @@
 name: Culina CI
 on:
   push:
-    branches: [dev, main]
+    branches: [dev, main, refactor/single-app-template]
   pull_request:
     branches: [dev, main]
-  workflow_dispatch:
-    inputs:
-      candidate:
-        description: "Leave blank for the pinned version or explicitly enter the stable version for main publication"
-        required: false
-        type: string
-      publish:
-        description: "Publish after verification (dev RC or main stable)"
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
-  group: culina-${{ github.event_name }}-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: culina-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
-    outputs:
-      release: ${{ steps.plan.outputs.release }}
-      version: ${{ steps.plan.outputs.version }}
-      tag: ${{ steps.plan.outputs.tag }}
     runs-on: ubuntu-latest
-    timeout-minutes: 16
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17
@@ -38,9 +24,10 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres -d culina_ci"
           --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
     steps:
-      # Clone lets Git negotiate SHA-256 instead of initializing a SHA-1 worktree.
-      - name: Clone exact Git revision
+      - name: Clone the exact revision with its native Git object format
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -51,107 +38,25 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
-      - name: Select release version and channel
-        id: plan
-        env:
-          BEFORE: ${{ github.event.before }}
-          REQUESTED: ${{ inputs.candidate }}
-          PUBLISH: ${{ inputs.publish }}
-        run: node scripts/plan-release.mjs
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run check
-        env:
-          CULINA_CHROME: google-chrome
-      - name: Verify Vercel sandbox and connected demo routes
-        env:
-          CULINA_CHROME: google-chrome
-          NEXT_TELEMETRY_DISABLED: "1"
-        run: |
-          npm run build --workspace apps/demo
-          node scripts/check-demo.mjs
-          export CULINA_DEMO_CONNECTED=1
-          npm run build --workspace apps/demo
-          node scripts/check-demo.mjs
-      - name: Race independent PostgreSQL sessions
-        env:
-          CULINA_CI_PORT: ${{ job.services.postgres.ports[5432] }}
-        run: node scripts/check-postgres.mjs
-
-      - name: Build the source platform and verify two isolated installations
-        env:
-          CULINA_CI_PORT: ${{ job.services.postgres.ports[5432] }}
-        run: node scripts/check-starter.mjs --platform
-
-      - name: Export, build and smoke test isolated food-business starters
-        env:
-          CULINA_CI_PORT: ${{ job.services.postgres.ports[5432] }}
-          CULINA_STARTER_ARCHIVE: ${{ runner.temp }}/culina-starter.tgz
-        run: node scripts/check-starter.mjs
-      - name: Save the standalone Vercel template for this revision
-        uses: actions/upload-artifact@v4
-        with:
-          name: culina-starter-${{ github.sha }}
-          path: ${{ runner.temp }}/culina-starter.tgz
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Stage and checksum the release
-        env:
-          VERSION: ${{ steps.plan.outputs.version }}
-        run: |
-          node scripts/stage-release.mjs "$VERSION" "$RUNNER_TEMP/rc"
-          cat "$RUNNER_TEMP/rc/release.json" >> "$GITHUB_STEP_SUMMARY"
-      - name: Rehearse staged package installation and upgrade
-        run: npm run test:staged -- "$RUNNER_TEMP/rc"
+          node-version: "24"
+      - run: npm ci --ignore-scripts
+      - run: |
+          npm run format
+          git diff > "$RUNNER_TEMP/format.patch"
       - uses: actions/upload-artifact@v4
         with:
-          name: culina-rc
-          path: ${{ runner.temp }}/rc
-          if-no-files-found: error
-          retention-days: 14
-
-  publish:
-    needs: verify
-    if: >-
-      github.repository == 'SaberSams/culina' && github.event.repository.private &&
-      needs.verify.outputs.release == 'true' &&
-      github.event_name == 'workflow_dispatch' && inputs.publish &&
-      ((github.ref == 'refs/heads/dev' && needs.verify.outputs.tag == 'rc') ||
-      (github.ref == 'refs/heads/main' && needs.verify.outputs.tag == 'latest'))
-    concurrency:
-      group: culina-publish
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: culina-rc
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          registry-url: https://npm.pkg.github.com
-          scope: "@sabersams"
-      - name: Publish only verified archives and resume identical releases
+          name: format
+          path: ${{ runner.temp }}/format.patch
+          retention-days: 1
+      - run: npm run lint
+      - run: npm run typecheck
+        if: always()
+      - run: npm run build
+        if: always()
+      - run: npm test
+        if: always()
+      - name: Race independent PostgreSQL sessions
+        if: always()
         env:
-          NODE_AUTH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.verify.outputs.version }}
-          TAG: ${{ needs.verify.outputs.tag }}
-        run: |
-          set -euo pipefail
-          test "$(jq -r '.version' release.json)" = "$VERSION"
-          test "$(jq '.packages | length' release.json)" = 8
-          while read -r name archive integrity; do
-            test "sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)" = "$integrity"
-            test "$(tar -xOzf "$archive" package/package.json | jq -r '.publishConfig.tag')" = "$TAG"
-            if current=$(npm view "$name@$VERSION" dist.integrity --prefer-online 2>lookup.log); then
-              test "$current" = "$integrity" || { echo "Version collision for $name"; exit 1; }
-              continue
-            fi
-            grep -q E404 lookup.log || { cat lookup.log; exit 1; }
-            npm publish "./$archive" --registry=https://npm.pkg.github.com --access=restricted --tag="$TAG" --ignore-scripts
-            test "$(npm view "$name@$VERSION" dist.integrity --prefer-online)" = "$integrity"
-          done < <(jq -r '.packages[] | [.name, .filename, .integrity] | @tsv' release.json)
+          CULINA_CI_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: node --import tsx scripts/check-postgres.mjs

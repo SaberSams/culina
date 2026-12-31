@@ -6,7 +6,7 @@ import {
   renderDashboardModule,
   renderDashboardOverview,
   submitModule,
-} from "@sabersams/culina-dashboard/server";
+} from "../lib/dashboard/server.ts";
 
 const minimum = { name: "Example Kitchen", enabledModules: ["overview"] };
 const noMutation = async () => assert.fail("Mutation or invalidation not expected");
@@ -131,7 +131,7 @@ function installation({ name, basePath, logo, locale, role = "owner", roles = ["
   const host = {
     routes,
     verifiedIdentity: async (request) =>
-      request.session === name ? { provider: "github", subject: "42" } : null,
+      request.session === name ? { provider: "account", subject: "42" } : null,
     withInstallation: async (_request, work) =>
       work({
         config,

@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evidence, review, storefront } from "@sabersams/culina-catalog/listings";
-import { parseBusinessSettings } from "../starter/lib/business-settings.ts";
+import { evidence, review, storefront } from "../lib/catalog/listings.mjs";
+import { parseBusinessSettings } from "../lib/business-settings.ts";
 import {
   applyPageDraft,
   arrangeListings,
   changePages,
   currentPages,
   websitePaths,
-} from "../starter/lib/public-pages.ts";
-import { createStorage } from "../starter/lib/storage.ts";
+} from "../lib/public-pages.ts";
+import { createStorage } from "../lib/storage.ts";
 
 const settings = parseBusinessSettings({
   schemaVersion: 1,

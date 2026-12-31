@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as legacy from "./fixtures/legacy.mjs";
-import * as units from "../packages/core/dist/units.js";
+import * as units from "../lib/core/units.ts";
 
 const names = Object.keys(legacy.UNIT_FACTORS);
 test("legacy factors, order, dimensions and exact string types", () => {

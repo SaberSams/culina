@@ -8,17 +8,17 @@ import {
   provision,
   initializeModules,
   migrateApplication,
-} from "@sabersams/culina-db/migrations";
+} from "../lib/db/migrations.ts";
 import {
   installationPlan,
   checkInstallation,
   InstallationError,
-} from "@sabersams/culina-db/installation";
-import { configureModules } from "@sabersams/culina-ui/modules";
-import { createKitchen } from "@sabersams/culina-kitchen";
-import { listingStore, product, market, review } from "@sabersams/culina-catalog/listings";
-import { priceBook } from "@sabersams/culina-costing/prices";
-import { production } from "@sabersams/culina-costing/production";
+} from "../lib/db/installation.ts";
+import { configureModules } from "../lib/ui/modules.tsx";
+import { createKitchen } from "../lib/kitchen/index.ts";
+import { listingStore, product, market, review } from "../lib/catalog/listings.mjs";
+import { priceBook } from "../lib/costing/prices.mjs";
+import { production } from "../lib/costing/production.mjs";
 
 const actor = "123",
   locationId = "prep",
@@ -35,7 +35,7 @@ async function fresh(t) {
   const db = new PGlite();
   t.after(() => db.close());
   await initialize(db);
-  await provision(db, { locationId, ownerGithubId: actor, locationName: "Test" });
+  await provision(db, { locationId, ownerActorId: actor, locationName: "Test" });
   return db;
 }
 
@@ -43,7 +43,7 @@ test("deferred provisioning reserves stock once without creating or later adding
   const db = new PGlite();
   t.after(() => db.close());
   await initialize(db);
-  const hold = { locationId, ownerGithubId: actor, locationName: "Test", deferOwner: true };
+  const hold = { locationId, ownerActorId: actor, locationName: "Test", deferOwner: true };
   assert.equal(await provision(db, hold), "created");
   await assert.rejects(provision(db, hold), /Conflicting/);
   await assert.rejects(provision(db, { ...hold, deferOwner: false }), /Conflicting/);
@@ -57,7 +57,7 @@ test("appending setup history preserves a previously bound owner and closes firs
   const db = await fresh(t);
   const sources = ["001_installation.sql", "002_owner_claim.sql"].map((name) => ({
     name,
-    sql: readFileSync(new URL("../starter/scripts/setup/" + name, import.meta.url), "utf8"),
+    sql: readFileSync(new URL("../scripts/setup/" + name, import.meta.url), "utf8"),
   }));
   const setup = { schema: "culina_setup", lockKey: [1129663561, 30], sources };
   await migrateApplication(db, { ...setup, sources: sources.slice(0, 1) });

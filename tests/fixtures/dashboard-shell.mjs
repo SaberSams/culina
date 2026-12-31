@@ -4,8 +4,8 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement as h } from "react";
-import { DashboardPageState, DashboardPanel } from "@sabersams/culina-dashboard";
-import { renderDashboardOverview, renderDashboardPage } from "@sabersams/culina-dashboard/server";
+import { DashboardPageState, DashboardPanel } from "../../lib/dashboard/index.ts";
+import { renderDashboardOverview, renderDashboardPage } from "../../lib/dashboard/server.ts";
 
 const labels = {
   overview: "Overview",
@@ -57,7 +57,7 @@ export function shellProfile(profile) {
   const host = {
     routes,
     verifiedIdentity: async (request) =>
-      request === "synthetic" ? { provider: "github", subject } : null,
+      request === "synthetic" ? { provider: "account", subject } : null,
     withInstallation: async (_request, work) => work(scope),
   };
   return { host, scope, calls, name };
@@ -66,10 +66,10 @@ export function shellProfile(profile) {
 export async function startShellFixture() {
   const profiles = { fern: shellProfile("fern"), juniper: shellProfile("juniper") };
   const assets = new Map([
-    ["/ui.css", readFileSync(new URL(import.meta.resolve("@sabersams/culina-ui/dashboard.css")))],
+    ["/ui.css", readFileSync(new URL(import.meta.resolve("../../lib/ui/dashboard.css")))],
     [
       "/shell.css",
-      readFileSync(new URL(import.meta.resolve("@sabersams/culina-dashboard/shell.css"))),
+      readFileSync(new URL(import.meta.resolve("../../lib/dashboard/shell.css"))),
     ],
   ]);
   const server = createServer(async (req, res) => {

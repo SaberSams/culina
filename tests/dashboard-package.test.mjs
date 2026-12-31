@@ -1,15 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Dashboard, AdminTheme } from "@sabersams/culina-dashboard";
+import { Dashboard, AdminTheme } from "../lib/dashboard/index.ts";
 import {
   configureModules,
   renderModule,
   submitModule,
   recipePhoto,
-} from "@sabersams/culina-dashboard/server";
-import * as ui from "@sabersams/culina-ui";
-import * as modules from "@sabersams/culina-ui/modules";
+} from "../lib/dashboard/server.ts";
+import * as ui from "../lib/ui/index.tsx";
+import * as modules from "../lib/ui/modules.tsx";
 
 test("dashboard facade reuses public UI and server composition without a second policy", () => {
   assert.equal(Dashboard, ui.Dashboard);
@@ -48,7 +48,7 @@ function fixture(name, subject) {
   const host = {
     routes,
     verifiedIdentity: async (request) =>
-      request === "valid" ? { provider: "github", subject } : null,
+      request === "valid" ? { provider: "account", subject } : null,
     withInstallation: async (_request, run) => run(scope),
   };
   return { host, scope };

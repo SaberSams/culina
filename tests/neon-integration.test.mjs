@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { parseEnv } from "node:util";
 import { PGlite } from "@electric-sql/pglite";
-import { neonDirect } from "../starter/lib/neon.mjs";
-import { exportRuntime, loadPlan, newPlan, prepareRoles } from "../starter/scripts/neon-setup.ts";
+import { neonDirect } from "../lib/neon.mjs";
+import { exportRuntime, loadPlan, newPlan, prepareRoles } from "../scripts/neon-setup.ts";
 
 // Offline metadata only. No driver receives a provider hostname.
 const host = "ep-culina-fixture.us-west-2.aws.neon.tech";
@@ -61,12 +61,12 @@ function run(env, args, status) {
   assert.equal(result.status, status, result.stderr);
   return result.stdout.trim();
 }
-const build = ["starter/scripts/vercel-build.ts"];
+const build = ["scripts/vercel-build.ts"];
 const runtime = [
   "--input-type=module",
   "-e",
   `
-  import { databaseUrl } from "./starter/lib/config.ts";
+  import { databaseUrl } from "./lib/config.ts";
   const u = new URL(databaseUrl("DATABASE_URL"));
   if (decodeURIComponent(u.password)!==process.env[(process.env.CULINA_NEON_PREFIX ? "FOOD_" : "")+"PGPASSWORD"]) throw Error("Invalid password encoding");
   console.log(u.hostname + u.search);
@@ -85,7 +85,7 @@ test("Vercel build and runtime accept one Neon integration and upgrade TLS witho
     assert.equal(run(env, runtime, 0), host + "?sslmode=verify-full&channel_binding=require");
   }
   run({ ...production, ...linked }, ["apps/demo/vercel-build.mjs"], 1);
-  run({ ...production, ...linked }, ["starter/scripts/neon.ts"], 1);
+  run({ ...production, ...linked }, ["scripts/neon.ts"], 1);
 });
 
 test("mismatched, ambiguous, elevated, public or preview credentials fail closed", () => {

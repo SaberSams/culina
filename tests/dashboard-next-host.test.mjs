@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createNextDashboardHost } from "@sabersams/culina-dashboard/server";
+import { createNextDashboardHost } from "../lib/dashboard/server.ts";
 
 const origin = "https://kitchen.example.invalid";
 const change = { intent: "create", body: { name: "Example" } };
@@ -53,7 +53,7 @@ function make(name, basePath) {
     services,
     lookup: async () => ({ actorId: "42", role: state.role, active: state.active }),
     authorizeExtension: async () => false,
-    verifySession: async () => (state.session ? { provider: "github", subject: "42" } : null),
+    verifySession: async () => (state.session ? { provider: "account", subject: "42" } : null),
     requestOrigin: async () => state.origin,
     origin,
     revalidatePath: async (path) => state.paths.push(path),

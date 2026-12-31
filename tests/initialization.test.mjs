@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
-import { setupTarget, initializePlatform } from "../starter/scripts/initialize.ts";
-import { requireInstallation } from "../starter/lib/installation.ts";
-import { runtimeAccess } from "../starter/lib/runtime-access.ts";
-import { pendingClaim, acceptOwner } from "../starter/lib/owner-claim.ts";
+import { setupTarget, initializePlatform } from "../scripts/initialize.ts";
+import { requireInstallation } from "../lib/installation.ts";
+import { runtimeAccess } from "../lib/runtime-access.ts";
+import { pendingClaim, acceptOwner } from "../lib/owner-claim.ts";
 
 const id = randomUUID();
 const runtime = "postgresql://app%2Druntime:fixture@localhost/app%2Ddb";
@@ -72,7 +72,7 @@ test("two same-named databases cannot pass the transaction lock check or start s
   await assert.rejects(
     initializePlatform(operator, reader, setupTarget(runtime, direct), {
       kind: "init",
-      ownerGithubId: "101",
+      ownerActorId: "101",
     }),
     /targets differ/,
   );
@@ -142,9 +142,9 @@ test("only a verified numeric GitHub subject can be submitted for the bound atte
       return { rows: [{ accepted: calls === 1 }] };
     },
   };
-  const github = { provider: "github", subject: "101" };
+  const github = { provider: "account", subject: "101" };
   for (const user of [
-    { ...github, provider: "google" },
+    { ...github, provider: "example" },
     { ...github, subject: "0101" },
     { ...github, subject: "name" },
   ])

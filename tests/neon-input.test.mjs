@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { setupPrompts } from "../starter/scripts/neon-input.ts";
+import { setupPrompts } from "../scripts/neon-input.ts";
 
 const url =
   "postgresql://owner:synthetic@ep-test-pooler.us-east-2.aws.neon.tech/db?sslmode=require";

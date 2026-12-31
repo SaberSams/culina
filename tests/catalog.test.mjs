@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { approve, publish, reviewStatement } from "@sabersams/culina-catalog";
+import { approve, publish, reviewStatement } from "../lib/catalog/index.ts";
 const product = {
   id: "chocolate-cookie",
   recipeId: "private-cookie",

@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { renderToStaticMarkup } from "react-dom/server";
-import { initialize, provision } from "@sabersams/culina-db/migrations";
-import { renderModule, submitModule } from "@sabersams/culina-ui/modules";
-import { createKitchen } from "@sabersams/culina-kitchen";
-import { validateOrder } from "@sabersams/culina-kitchen/purchase-order-validation";
-import { allergensFor } from "@sabersams/culina-kitchen/cards";
+import { initialize, provision } from "../lib/db/migrations.ts";
+import { renderModule, submitModule } from "../lib/ui/modules.tsx";
+import { createKitchen } from "../lib/kitchen/index.ts";
+import { validateOrder } from "../lib/kitchen/purchase-order-validation.mjs";
+import { allergensFor } from "../lib/kitchen/cards.mjs";
 
 const locationId = "bakery",
   actor = "12345",
@@ -25,7 +25,7 @@ test("bakery stock, receiving, staged counts and nested cards share one independ
   const db = new PGlite();
   t.after(() => db.close());
   await initialize(db);
-  await provision(db, { locationId, locationName: "Test kitchen", ownerGithubId: actor });
+  await provision(db, { locationId, locationName: "Test kitchen", ownerActorId: actor });
   const query = async (text, params = []) => {
     const result = await db.query(text, params);
     return { ...result, rowCount: result.rows.length || result.affectedRows };
@@ -490,7 +490,7 @@ test("bakery stock, receiving, staged counts and nested cards share one independ
     const keys = ["inventory", "purchasing", "recipes"];
     const host = {
       routes: { href: (key) => "/" + key, invalidate: async () => {} },
-      verifiedIdentity: async () => ({ provider: "github", subject: actor }),
+      verifiedIdentity: async () => ({ provider: "account", subject: actor }),
       withInstallation: (_, work) =>
         work({
           config: {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { guidance, readiness } from "../starter/lib/readiness.ts";
-import { configurationHistory } from "../starter/lib/configuration.ts";
+import { guidance, readiness } from "../lib/readiness.ts";
+import { configurationHistory } from "../lib/configuration.ts";
 
 const runtime = {
   APP_ORIGIN: "https://synthetic.example",

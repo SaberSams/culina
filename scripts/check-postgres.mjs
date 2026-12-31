@@ -1,16 +1,16 @@
-import { listingStore } from "@sabersams/culina-catalog/listings";
+import { listingStore } from "../lib/catalog/listings.mjs";
 // Only the isolated, randomly mapped PostgreSQL service in this workflow.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { createKitchen } from "@sabersams/culina-kitchen";
+import { createKitchen } from "../lib/kitchen/index.ts";
 import { Client } from "pg";
-import { dedicatedClient } from "@sabersams/culina-db";
+import { dedicatedClient } from "../lib/db/index.ts";
 import {
   initialize,
   provision,
   initializeModules,
   migrateApplication,
-} from "@sabersams/culina-db/migrations";
+} from "../lib/db/migrations.ts";
 const port = Number(process.env.CULINA_CI_PORT);
 assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
 const clients = [0, 1].map(
@@ -46,7 +46,7 @@ try {
   const attempts = await Promise.allSettled(
     connections.map((db, i) =>
       provision(db, {
-        ownerGithubId: String(100 + i),
+        ownerActorId: String(100 + i),
         locationId: "kitchen",
         locationName: "Kitchen",
       }),

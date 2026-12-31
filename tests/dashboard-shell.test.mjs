@@ -7,13 +7,13 @@ import {
   DashboardPanel,
   DashboardPageState,
   DashboardOverview,
-} from "@sabersams/culina-dashboard";
+} from "../lib/dashboard/index.ts";
 import {
   renderDashboardModule,
   renderDashboardOverview,
   renderDashboardPage,
   submitModule,
-} from "@sabersams/culina-dashboard/server";
+} from "../lib/dashboard/server.ts";
 import { shellProfile } from "./fixtures/dashboard-shell.mjs";
 
 test("overview groups read only the navigation authorized for each profile", async () => {
