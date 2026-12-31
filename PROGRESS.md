@@ -4,13 +4,17 @@
 
 Record meaningful changes in UTC. Use a revision or issue link when work spans sessions.
 
+## Single Next.js template
+
+2026-12-31 19:23 UTC · Retired [PR 67](https://github.com/SaberSams/culina/pull/67) without merging it. Consolidated the routes, business logic, sample and Neon Auth integration on [the template branch](https://github.com/SaberSams/culina/tree/refactor/single-app-template). The local npm registry returned 403 and blocked the local combined check. Thirteen dependency-free checks passed locally. [CI](https://github.com/SaberSams/culina/actions/runs/53023838871) passed the root production build, 169 tests, two independent PostgreSQL setups with simulated provider responses and concurrent transactions. [Chrome checks](https://github.com/SaberSams/culina/actions/runs/53024382954) exercised layout and keyboard navigation. Verify a real email code and hosting on a disposable project before release. Keep the default branch and downstream sites unchanged until review.
+
 ## Persistent project previews
 
 2026-12-30 03:28 UTC · [PR 66](https://github.com/SaberSams/culina/pull/66) passed [Culina CI](https://github.com/SaberSams/culina/actions/runs/52668954868) at `5043e01` but Vercel tried to build the persistent app in Preview. Reproduced the failure and added a Git Preview skip to both persistent configurations. Verify the skip, forced build protection, Production and the independent demo. Local npm returned HTTP 403.
 
 ## Managed Vercel and Neon installation
 
-2026-12-30 03:08 UTC · Follow-up to [provider validation](https://github.com/SaberSams/culina/issues/24) on [verified dev](https://github.com/SaberSams/culina/actions/runs/52652052617) at `fe9cd15`. [Managed installation](docs/managed-installation.md) moves provisioning and separate first-owner authorization to an explicitly dispatched workflow. Local npm returned HTTP 403. Thirteen focused provider, terminal and deployment tests passed with Node 24. Verify both app formats and the interrupted PostgreSQL setup in CI. Hosted API permissions, variable delivery and real OAuth still require a disposable provider rehearsal.
+2026-12-30 03:08 UTC · Follow-up to [provider validation](https://github.com/SaberSams/culina/issues/24) on [verified dev](https://github.com/SaberSams/culina/actions/runs/52652052617) at `fe9cd15`. [Managed installation](https://github.com/SaberSams/culina/blob/0e90c50d5ac683e0c318ab0678a887e6f4c951d66007304e64c0ada52fb34bec/docs/managed-installation.md) moves provisioning and separate first-owner authorization to an explicitly dispatched workflow. Local npm returned HTTP 403. Thirteen focused provider, terminal and deployment tests passed with Node 24. Verify both app formats and the interrupted PostgreSQL setup in CI. Hosted API permissions, variable delivery and real OAuth still require a disposable provider rehearsal.
 
 ## Neon confirmation visibility
 

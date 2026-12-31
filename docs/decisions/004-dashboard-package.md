@@ -1,5 +1,7 @@
 # ADR 004 — Shared dashboard composition package
 
+> Historical decision. [ADR 007](007-single-app.md) describes the current installation and distribution model. Links below refer to the earlier revision.
+
 **Historical proposal for Phase 25.1.** Issue and run numbers here refer to the preceding repository.
 
 ## Context and decision
@@ -51,7 +53,7 @@ packages may import dashboard, and the dashboard imports documented public paths
 | Consumer/starter (later) | Framework routes, session verification, trusted installation selection, scoped services, migration operations, configuration and deployment. |
 
 The public facade entries and exported symbols are described in the
-[dashboard README](../../packages/dashboard/README.md). CSS remains in UI.
+[dashboard README](https://github.com/SaberSams/culina/blob/0e90c50d5ac683e0c318ab0678a887e6f4c951d66007304e64c0ada52fb34bec/packages/dashboard/README.md). CSS remains in UI.
 No framework-specific routes, database credentials, branding defaults, module flags
 or business identifiers are embedded here. Server composition is intended for Node hosts;
 Next.js route/server-action adapters and framework builds are Phase 25.5, not a
@@ -83,7 +85,7 @@ Before wiring production traffic, validate configuration and adapters with
 disabled modules, missing/revoked sessions and ambiguous installation selection.
 The reference host is development-only: its synthetic session, in-memory database,
 single serialized request model and fixed actor are not reusable production adapters.
-See [ADR 003](003-dashboard-contract.md) and the [security policy](../../SECURITY.md)
+See [ADR 003](https://github.com/SaberSams/culina/blob/0e90c50d5ac683e0c318ab0678a887e6f4c951d66007304e64c0ada52fb34bec/docs/decisions/003-dashboard-contract.md) and the [security policy](https://github.com/SaberSams/culina/blob/0e90c50d5ac683e0c318ab0678a887e6f4c951d66007304e64c0ada52fb34bec/SECURITY.md)
 for the full request lifecycle, roles and data boundaries.
 
 ## Domain audit and subsequent work

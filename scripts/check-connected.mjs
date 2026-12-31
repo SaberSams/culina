@@ -60,17 +60,27 @@ try {
       ),
     );
     assert.equal(await readiness(connection), "ready");
+    process.env.NEON_AUTH_BASE_URL = "https://other.invalid/db/auth";
+    assert.equal(await readiness(connection), "owner");
+    process.env.NEON_AUTH_BASE_URL = issuer;
     sites.push({ name, vars, adminUrl });
   }
 } finally {
   await admin.end();
 }
-for (const { vars, adminUrl, name } of sites) {
+// Also verify that a prepared DATABASE_URL alone selects business data.
+const publicOnly = { name: sites[0].name, vars:{DATABASE_URL:sites[0].vars.DATABASE_URL} };
+for (const { vars, adminUrl, name } of [publicOnly,...sites]) {
+  const env={...process.env,...vars};
+  if(!adminUrl){
+    delete env.NEON_AUTH_BASE_URL;
+    delete env.NEON_AUTH_COOKIE_SECRET;
+    delete env.APP_ORIGIN;
+  }
   const server = spawn(
     process.execPath,
     [
-      "--import",
-      "./tests/fixtures/neon-transport.mjs",
+      ...(adminUrl?["--import","./tests/fixtures/neon-transport.mjs"]:[]),
       "node_modules/next/dist/bin/next",
       "start",
       "-H",
@@ -78,7 +88,7 @@ for (const { vars, adminUrl, name } of sites) {
       "-p",
       "3159",
     ],
-    { stdio: "inherit", env: { ...process.env, ...vars } },
+    { stdio: "inherit", env },
   );
   try {
     const request = (path, init = {}) => fetch(origin + path, { redirect: "manual", ...init });
@@ -95,6 +105,13 @@ for (const { vars, adminUrl, name } of sites) {
     assert.ok(home.includes(name), "Missing connected business");
     assert.ok(!home.includes("Orchard Lane Bakery") && !home.includes("Sample bakery"));
     const signIn = await (await request("/admin/sign-in")).text();
+    if(!adminUrl){
+      assert.ok(!signIn.includes("Email me a code"));
+      assert.equal((await request("/admin/settings")).status,404);
+      assert.equal((await request("/admin/recipes")).status,404);
+      console.log("Verified storefront with DATABASE_URL alone");
+      continue;
+    }
     assert.ok(signIn.includes("Email me a code"), "Missing Neon Auth form");
     assert.equal((await request("/admin/settings")).status, 404);
     const post = (path, site = origin, cookie = "") =>
@@ -116,6 +133,9 @@ for (const { vars, adminUrl, name } of sites) {
     assert.equal((await settings()).status, 200, "authorized owner");
     assert.equal((await settings()).status, 200, "restored session");
     assert.equal((await post("sign-out", origin, cookie)).status, 200);
+    assert.equal((await settings()).status, 404, "signed-out session");
+    assert.equal((await post("sign-in/email-otp")).status, 200);
+    assert.equal((await settings()).status, 200, "signed back in");
     const client = new Client({ connectionString: adminUrl.href });
     await client.connect();
     try {

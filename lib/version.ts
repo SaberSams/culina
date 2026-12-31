@@ -1,4 +1,4 @@
-// A framework release is independent of the workspace pins and migration ledgers.
+// A framework release is independent of the dependency lockfile and migration ledgers.
 export function parseFrameworkVersion(value: unknown): string {
   const part = "(?:0|[1-9][0-9]*)";
   const pattern = new RegExp(`^${part}\\.${part}\\.${part}(?:-(?:dev|preview|rc)\\.${part})?$`);

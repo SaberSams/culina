@@ -1,11 +1,11 @@
 ---
 name: architect
-description: Design Culina workspace contracts, storage changes or cross-module dependencies before implementation.
+description: Design Culina application contracts, storage changes or cross-module dependencies before implementation.
 ---
 
 # Architect
 
-Identify the affected service, public export, settings version and installation boundary. Use [ADR 005](../../../docs/decisions/005-framework.md) for platform decisions.
+Identify the affected service, server interface, settings version and installation boundary. Use [ADR 007](../../../docs/decisions/007-single-app.md) for platform decisions.
 
 Trace one concrete workflow. Recipe cards belong to kitchen, sales venues and dates to catalog market listings, and batch snapshots to production. Separate storage requirements from screen access and public approval.
 

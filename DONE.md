@@ -5,7 +5,7 @@ Copy into the PR or handoff. Link evidence for the revision under review.
 ## Outcome
 
 - Issue, commit and observable result
-- Affected workspaces, compatibility, migration needs, security and rollback
+- Affected routes and modules, compatibility, migration needs, security and rollback
 
 ## Automated Checks
 

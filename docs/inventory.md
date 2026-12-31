@@ -11,4 +11,4 @@ Inventory operates within one provisioned primary stock location. The applicatio
 
 Reads and writes must use the same dedicated database. History can include prior locations; location alone is not an isolation boundary.
 
-See [kitchen](../packages/kitchen/README.md), [core](../packages/core/README.md), and [transaction behavior](transaction-hardening.md).
+See [kitchen](../lib/kitchen), [core](../lib/core), and [transaction behavior](transaction-hardening.md).

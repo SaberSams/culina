@@ -16,6 +16,7 @@ const user = {
   name: "Test owner",
   emailVerified: true,
 };
+let active = false;
 globalThis.fetch = async function localNeon(input, init) {
   const dest = new URL(input instanceof Request ? input.url : input);
   if (dest.origin !== "https://fixture.invalid") return original(input, init);
@@ -32,12 +33,16 @@ globalThis.fetch = async function localNeon(input, init) {
   const cookie = (session, maxAge) => ({
     "Set-Cookie": session + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + maxAge,
   });
-  if (dest.pathname === "/db/auth/sign-in/email-otp")
+  if (dest.pathname === "/db/auth/sign-in/email-otp") {
+    active=true;
     return Response.json(payload, { headers: cookie(token, 60) });
-  if (dest.pathname === "/db/auth/sign-out")
+  }
+  if (dest.pathname === "/db/auth/sign-out"){
+    active=false;
     return Response.json({ success: true }, { headers: cookie(token, 0) });
+  }
   if (dest.pathname === "/db/auth/get-session")
-    return Response.json(h.get("cookie")?.includes(token) ? payload : null);
+    return Response.json(active && h.get("cookie")?.includes(token) ? payload : null);
   if (dest.pathname === "/db/auth/email-otp/send-verification-otp")
     return Response.json({ success: true });
   throw Error("Unexpected test request");

@@ -1,5 +1,7 @@
 # ADR 001: Package boundaries
 
+> Historical decision. [ADR 007](007-single-app.md) describes the current installation and distribution model. Links below refer to the earlier revision.
+
 **Status:** Accepted (current architecture).
 
 ## Context

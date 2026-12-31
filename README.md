@@ -21,11 +21,11 @@ Import the repository into Vercel. Choose **Next.js**, leave Root Directory at *
 
 [Connect your business](docs/vercel-neon.md) when you're ready to save changes. Prepare an empty database once and import the three generated server settings. Neon Auth handles sign-in. Culina checks your active business membership and role.
 
-| Configuration | What opens |
-| --- | --- |
-| No database or sign-in settings | The public sample bakery and read-only staff views |
-| A prepared `DATABASE_URL` | Your published storefront, with private operations closed until sign-in is configured |
-| The prepared URL, `NEON_AUTH_BASE_URL` and `NEON_AUTH_COOKIE_SECRET` | Connected storefront and dashboard for authorized staff |
+| Configuration                                                        | What opens                                                                            |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| No database or sign-in settings                                      | The public sample bakery and read-only staff views                                    |
+| A prepared `DATABASE_URL`                                            | Your published storefront, with private operations closed until sign-in is configured |
+| The prepared URL, `NEON_AUTH_BASE_URL` and `NEON_AUTH_COOKIE_SECRET` | Connected storefront and dashboard for authorized staff                               |
 
 A failed connection never loads example records. Changing the URL selects another prepared installation after a restart or redeploy. It does not copy your business data. Change the Auth settings with the database when moving to another Neon branch.
 

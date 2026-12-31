@@ -69,6 +69,7 @@ export async function inspectStorage(
   tx: Reader,
   expected: string | undefined,
   verifying = false,
+  expectedIssuer = authConfig().baseUrl,
 ): Promise<State> {
   // Inspect catalog markers first. Unrelated tables must never prompt a fresh install.
   const layout = await tx.query(
@@ -113,10 +114,11 @@ export async function inspectStorage(
     `SELECT a.snapshot->'schemaVersion' AS version,
         a.snapshot->>'primaryLocationId'=initial.snapshot->>'primaryLocationId' AS original,
         EXISTS (SELECT FROM public.manager_accounts) AS populated,
-        EXISTS (SELECT FROM public.manager_accounts WHERE active AND role='owner') AS owned
+        EXISTS (SELECT FROM public.manager_accounts a JOIN culina_config.neon_accounts n ON a.github_id=n.actor_id WHERE a.active AND a.role='owner' AND n.issuer=$1) AS owned
      FROM culina_config.business_settings b
      JOIN culina_config.configuration_audit a ON a.revision=b.revision
      JOIN culina_config.configuration_audit initial ON initial.revision=1 WHERE b.singleton`,
+    [expectedIssuer],
   );
   const saved = binding.rows[0];
   if (!saved || saved.version == null || saved.original == null) return "drifted";
@@ -124,7 +126,7 @@ export async function inspectStorage(
   if (saved.original !== true) return "target";
   const { settings } = await readConfiguration(tx);
   const plan = storagePlan(settings);
-  // Both platform installers keep every store, including those behind disabled screens.
+  // The setup commands keep every store, including those behind disabled screens.
   await checkInstallation(tx, { ...plan, modules: ["overview", ...moduleStores(modules)] });
   if (!(await runtimeAccess(tx, { managed: schema.managed === true }))) return "permissions";
   if (claiming) return saved.populated === false ? "claim" : "drifted";

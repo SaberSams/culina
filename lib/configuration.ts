@@ -33,7 +33,7 @@ export function storagePlan(settings: BusinessSettings): Installation {
     schema: "operations",
     modules: settings.enabledModules,
   };
-  // The standalone database package checks its supported stores independently.
+  // The database planner checks its supported stores independently.
   const stores = moduleStores(plan.modules);
   const { required } = installationPlan(plan);
   if (stores.length !== required.length || stores.some((store) => !required.includes(store)))

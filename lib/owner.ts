@@ -175,6 +175,19 @@ export async function ownerContext(context: Context) {
             );
             return rows[0]?.result;
           }
+          if (target === actor.actorId && (field("targetRole") !== "owner" || field("status") !== "active")) {
+            // Serialize with change_access. A legacy owner without a Neon login
+            // cannot take over when the last linked owner leaves.
+            await tx.query("SELECT pg_advisory_xact_lock(1129663561, 286)");
+            const other = await tx.query(
+              `SELECT 1 FROM culina_config.neon_accounts me
+                JOIN culina_config.neon_accounts n ON n.issuer=me.issuer AND n.actor_id<>me.actor_id
+                JOIN public.manager_accounts a ON a.github_id=n.actor_id
+                WHERE me.actor_id=$1 AND a.active AND a.role='owner' LIMIT 1`,
+              [actor.actorId],
+            );
+            if (!other.rows.length) return "last";
+          }
           const { rows } = await tx.query(
             "SELECT culina_config.change_access($1,$2,$3,$4,$5,$6) AS result",
             [

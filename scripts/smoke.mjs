@@ -1,4 +1,4 @@
-import {checkLayout} from "./check-layout.mjs";
+import { checkLayout } from "./check-layout.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
@@ -51,7 +51,7 @@ try {
   ]) {
     assert.equal((await fetch(origin + path)).status, 404, path);
   }
-  if(process.env.CULINA_CHROME)await checkLayout(origin);
+  if (process.env.CULINA_CHROME) await checkLayout(origin);
 } finally {
   if (server.exitCode === null) {
     server.kill();

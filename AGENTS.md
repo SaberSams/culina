@@ -1,6 +1,6 @@
 # Culina development rules
 
-Culina is a reusable, self-hosted framework for mobile food businesses. Keep recipes and sales locations portable across installations. Market events describe where and when a business sells. The primary stock location controls inventory writes.
+Culina is a reusable, self-hosted Next.js template for mobile food businesses. Keep recipes and sales locations portable across installations. Market events describe where and when a business sells. The primary stock location controls inventory writes.
 
 ## Working agreements
 
@@ -14,7 +14,7 @@ Use only the role needed. [Architect](.agents/skills/architect/SKILL.md) designs
 
 ## Commands
 
-Run `npm ci --ignore-scripts` and `npm run check`. Use the CI PostgreSQL service for concurrency tests. Keep documentation, examples and public export maps consistent. Consult [API reference](docs/api.md), [security policy](SECURITY.md) and [contributing](CONTRIBUTING.md). Run executable examples, check relative links, and report any unrun verification. Do not restage and publish an existing package version after changing its archived README. Document compatibility, upgrades, security implications and rollback in the PR. Do not change code in documentation-only PRs except comments when necessary.
+Run `npm ci --ignore-scripts`, `npm run check` and `npm run build`. Use the CI PostgreSQL service for concurrency tests. Keep documentation, examples and server boundaries consistent. Consult [API reference](docs/api.md), [security policy](SECURITY.md) and [contributing](CONTRIBUTING.md). Run executable examples, check relative links, and report any unrun verification. Do not restage and publish an existing package version after changing its archived README. Document compatibility, upgrades, security implications and rollback in the PR. Do not change code in documentation-only PRs except comments when necessary.
 
 ## Team Execution Rules (OpenAI Codex Core)
 

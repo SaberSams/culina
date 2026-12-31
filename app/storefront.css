@@ -317,7 +317,10 @@
   text-align: center;
 }
 .example-note a {
-  display:inline-flex; align-items:center;min-height:44px;box-sizing:border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  box-sizing: border-box;
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -347,5 +350,12 @@
   background: #174b3f;
 }
 
-.example-note a:focus-visible {outline: 3px solid white;outline-offset: 2px;}
-@media print { .example-note {display:none;} }
+.example-note a:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 2px;
+}
+@media print {
+  .example-note {
+    display: none;
+  }
+}

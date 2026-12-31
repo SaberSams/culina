@@ -49,11 +49,26 @@ jobs:
           name: format
           path: ${{ runner.temp }}/format.patch
           retention-days: 1
+      - name: Verify a fresh development server
+        run: |
+          setsid npm run dev -- --hostname 127.0.0.1 --port 3156 &
+          pid=$!
+          trap 'kill -- "-$pid" || true' EXIT
+          curl --fail --retry 12 --retry-delay 2 --retry-connrefused -sS http://127.0.0.1:3156/ -o "$RUNNER_TEMP/home"
+          grep -q 'Orchard Lane Bakery' "$RUNNER_TEMP/home"
+          curl --fail -sS http://127.0.0.1:3156/admin/recipes -o "$RUNNER_TEMP/recipes"
+          grep -q 'Oatmeal raisin' "$RUNNER_TEMP/recipes"
       - run: npm run lint
       - run: npm run typecheck
         if: always()
       - run: npm run build
         if: always()
+      - name: Verify snapshot is traced on the public and dashboard routes
+        run: |
+          for page in .next/server/app/{page,menu/page,schedule/page,admin/\[module\]/page}.js.nft.json; do
+            grep -q 'bakery.tar.gz' "$page"
+            grep -q 'pglite.*wasm' "$page"
+          done
       - run: node scripts/smoke.mjs
         if: always()
       - name: Verify two independent installs and Neon Auth with a local test provider
