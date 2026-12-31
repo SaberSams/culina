@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { setupTarget, initializePlatform } from "../scripts/initialize.ts";
 import { requireInstallation } from "../lib/installation.ts";
 import { runtimeAccess } from "../lib/runtime-access.ts";
-import { pendingClaim, acceptOwner } from "../lib/owner-claim.ts";
+
 
 const id = randomUUID();
 const runtime = "postgresql://app%2Druntime:fixture@localhost/app%2Ddb";
@@ -104,8 +104,8 @@ test("only unbound legacy installations can run without an expected ID", async (
   await requireInstallation(reader(false));
 });
 
-test("pending ownership blocks ordinary storage and binds the attempt to the installed ID", async () => {
-  const claim = randomUUID();
+test("pending legacy ownership still blocks ordinary storage", async () => {
+
   const row = { matches: true, stage: "ready", owner_pending: true, claim_id: null };
   const reader = {
     async query(sql, args) {
@@ -122,36 +122,8 @@ test("pending ownership blocks ordinary storage and binds the attempt to the ins
     }),
     (error) => error === missing,
   );
-  assert.notEqual(await pendingClaim(reader), await pendingClaim(reader));
-  row.claim_id = claim;
-  assert.equal(await pendingClaim(reader), claim);
-  row.owner_pending = false;
-  assert.equal(await pendingClaim(reader), null);
+  row.owner_pending=false;
   await requireInstallation(reader);
-  await assert.rejects(pendingClaim({ query: async () => ({ rows: [] }) }), /unavailable/);
-});
-
-test("only a verified numeric GitHub subject can be submitted for the bound attempt", async () => {
-  const attempt = randomUUID();
-  let calls = 0;
-  const reader = {
-    async query(sql, args) {
-      calls++;
-      assert.match(sql, /^SELECT culina_setup\.accept_owner/);
-      assert.deepEqual(args, [id, attempt, "101"]);
-      return { rows: [{ accepted: calls === 1 }] };
-    },
-  };
-  const github = { provider: "account", subject: "101" };
-  for (const user of [
-    { ...github, provider: "example" },
-    { ...github, subject: "0101" },
-    { ...github, subject: "name" },
-  ])
-    assert.equal(await acceptOwner(reader, user, attempt), false);
-  assert.equal(calls, 0);
-  assert.equal(await acceptOwner(reader, github, attempt), true);
-  assert.equal(await acceptOwner(reader, github, attempt), false);
 });
 
 test("preflight tolerates grants still to be applied but rejects excess column access", async () => {

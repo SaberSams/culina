@@ -3,7 +3,9 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { join } from "node:path";
 import { parseEnv } from "node:util";
 import { withDatabase, type Database, type Session } from "../lib/db/index.ts";
-import { authorizeOwner, initializePlatform, setupTarget } from "./initialize.ts";
+import { initializePlatform, setupTarget } from "./initialize.ts";
+import { neonId } from "../lib/membership.ts";
+import { issuer } from "../lib/config.ts";
 import { neonDirect } from "../lib/neon.mjs";
 import { endpoint, installationId } from "../lib/installation.ts";
 
@@ -14,7 +16,7 @@ export function roleNames(database: string) {
   return { runtime: "culina_runtime_" + suffix, operator: "culina_operator_" + suffix };
 }
 
-export function newPlan(admin: URL, owner: string) {
+export function newPlan(admin: URL, owner: string, authority:string) {
   const names = roleNames(endpoint(admin.href).database);
   function login(name: string) {
     const url = new URL(admin);
@@ -25,9 +27,10 @@ export function newPlan(admin: URL, owner: string) {
   return {
     DATABASE_URL: login(names.runtime),
     MIGRATION_DATABASE_URL: login(names.operator),
-    OWNER_GITHUB_ID: owner,
+    OWNER_NEON_ID: owner,
+ NEON_AUTH_BASE_URL:issuer(authority),
     CULINA_INSTALLATION_ID: randomUUID(),
-    SESSION_KEY: randomBytes(32).toString("hex"),
+    NEON_AUTH_COOKIE_SECRET: randomBytes(32).toString("hex"),
   };
 }
 
@@ -50,14 +53,14 @@ function settings(values: Record<string, string>) {
 
 // These files are outside the checkout and are never auto-loaded by Next or npm.
 // Persist the generated pair before any database commit so an interrupted run can resume.
-export function loadPlan(directory: string, owner: string, admin?: URL) {
-  if (!/^[1-9][0-9]{0,19}$/.test(owner)) throw Error("Invalid owner");
+export function loadPlan(directory: string, owner: string, authority:string, admin?: URL) {
+  if (!neonId(owner)||issuer(authority)!==authority) throw Error("Invalid owner");
   const path = join(directory, "operator.env");
   if (!existsSync(directory) && admin) mkdirSync(directory, { mode: 0o700 });
   privatePath(directory, true);
   if (!existsSync(path)) {
     if (!admin) throw Error("No saved installation");
-    const plan = newPlan(admin, owner);
+    const plan = newPlan(admin, owner, authority);
     writeFileSync(path, settings(plan), { flag: "wx", mode: 0o600 });
     return { plan, resume: false };
   }
@@ -68,8 +71,8 @@ export function loadPlan(directory: string, owner: string, admin?: URL) {
   if (!runtime || !operator) throw Error("Missing profile");
   const names = roleNames(endpoint(runtime.href).database);
   if (
-    env.OWNER_GITHUB_ID !== owner ||
-    !/^[a-f0-9]{64}$/.test(env.SESSION_KEY ?? "") ||
+    env.OWNER_NEON_ID !== owner || env.NEON_AUTH_BASE_URL!==authority ||
+    !/^[a-f0-9]{64}$/.test(env.NEON_AUTH_COOKIE_SECRET ?? "") ||
     installationId(env.CULINA_INSTALLATION_ID ?? "") !== env.CULINA_INSTALLATION_ID ||
     runtime.href !== env.DATABASE_URL ||
     operator.href !== env.MIGRATION_DATABASE_URL ||
@@ -86,9 +89,12 @@ export function loadPlan(directory: string, owner: string, admin?: URL) {
 }
 
 export function exportRuntime(directory: string, plan: Plan) {
-  const { DATABASE_URL, CULINA_INSTALLATION_ID, SESSION_KEY } = plan;
+  const { CULINA_INSTALLATION_ID, NEON_AUTH_BASE_URL, NEON_AUTH_COOKIE_SECRET } = plan;
+  const runtime=new URL(plan.DATABASE_URL);
+  runtime.searchParams.set("application_name","culina-"+CULINA_INSTALLATION_ID);
+  const DATABASE_URL=runtime.href;
   const path = join(directory, "vercel.env");
-  const value = settings({ DATABASE_URL, CULINA_INSTALLATION_ID, SESSION_KEY });
+  const value = settings({ DATABASE_URL, NEON_AUTH_BASE_URL, NEON_AUTH_COOKIE_SECRET });
   privatePath(directory, true);
   if (existsSync(path)) {
     privatePath(path, false);
@@ -127,7 +133,7 @@ export async function prepareRoles(
         NOT EXISTS (SELECT FROM pg_namespace WHERE nspname IN ('operations','culina_config','culina_setup','culina_managed'))
         AND NOT EXISTS (
           SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-          WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+          WHERE n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema','neon_auth')
             AND c.relkind IN ('r','p','f','m','v','S')
         ) AS empty`,
       [database, login, names.runtime, names.operator],
@@ -176,32 +182,11 @@ export async function prepareRoles(
 export async function runNeonSetup(
   connect: (url: string) => Parameters<typeof withDatabase>[0],
   plan: Plan,
-  action: { kind: "init"; admin: URL; resume: boolean } | { kind: "authorize-owner" },
-  report: (stage: string) => void = () => {},
-) {
-  const binding = setupTarget(
-    plan.DATABASE_URL,
-    plan.MIGRATION_DATABASE_URL,
-    plan.CULINA_INSTALLATION_ID,
-  );
-  if (action.kind === "init") {
-    await withDatabase(connect(action.admin.href), (db) =>
-      prepareRoles(db, action.admin, plan, action.resume),
-    );
-    report("roles");
-  }
-  await withDatabase(connect(plan.MIGRATION_DATABASE_URL), (operator) =>
-    withDatabase(connect(plan.DATABASE_URL), (runtime) =>
-      action.kind === "authorize-owner"
-        ? authorizeOwner(operator, runtime, binding, plan.OWNER_GITHUB_ID)
-        : initializePlatform(
-            operator,
-            runtime,
-            binding,
-            { kind: "init", ownerActorId: plan.OWNER_GITHUB_ID },
-            report,
-          ),
-    ),
-  );
-  return binding.runtime;
+  admin:URL, resume:boolean, report:(stage:string)=>void=()=>{},
+){
+ const binding=setupTarget(plan.DATABASE_URL,plan.MIGRATION_DATABASE_URL,plan.CULINA_INSTALLATION_ID);
+ await withDatabase(connect(admin.href), db=>prepareRoles(db,admin,plan,resume));
+ report("roles");
+ await withDatabase(connect(plan.MIGRATION_DATABASE_URL),operator=>withDatabase(connect(plan.DATABASE_URL),runtime=>
+   initializePlatform(operator,runtime,binding,{kind:"init",ownerActorId:"1",link:{subject:plan.OWNER_NEON_ID,issuer:plan.NEON_AUTH_BASE_URL}},report)));
 }

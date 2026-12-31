@@ -5,9 +5,8 @@ import { configurationHistory } from "../lib/configuration.ts";
 
 const runtime = {
   APP_ORIGIN: "https://synthetic.example",
-  GITHUB_CLIENT_ID: "fixture-client",
-  GITHUB_CLIENT_SECRET: "fixture-secret",
-  SESSION_KEY: "ab".repeat(32),
+  NEON_AUTH_BASE_URL:"https://fixture.example/db/auth",
+  NEON_AUTH_COOKIE_SECRET: "ab".repeat(32),
   DATABASE_URL: "postgresql://runtime%2Duser:fixture-password@localhost/shop%2Dtest",
 };
 
@@ -15,7 +14,7 @@ const runtime = {
 function configure(overrides = {}) {
   for (const name of Object.keys(process.env))
     if (
-      /^(VERCEL|CULINA_DEV_|CULINA_INSTALLATION_ID|ALLOW_SYNTHETIC_SEED|OWNER_GITHUB_ID|MIGRATION_DATABASE_URL)/.test(
+      /^(VERCEL|CULINA_DEV_|CULINA_INSTALLATION_ID|ALLOW_SYNTHETIC_SEED|OWNER_NEON_ID|MIGRATION_DATABASE_URL)/.test(
         name,
       )
     )
@@ -36,15 +35,15 @@ test("deployment and credential failures reject before opening a connection", as
     { VERCEL_PROJECT_PRODUCTION_URL: "synthetic.example" },
     { MIGRATION_DATABASE_URL: runtime.DATABASE_URL },
     { ALLOW_SYNTHETIC_SEED: "yes" },
-    { OWNER_GITHUB_ID: "101" },
+    { OWNER_NEON_ID: "101" },
   ]) {
     configure(env);
     assert.equal(await readiness(connect), "deployment");
   }
   for (const env of [
     { APP_ORIGIN: "http://synthetic.example" },
-    { SESSION_KEY: "invalid" },
-    { GITHUB_CLIENT_SECRET: "" },
+    { NEON_AUTH_COOKIE_SECRET: "invalid" },
+    { NEON_AUTH_BASE_URL:"" },
     { DATABASE_URL: "postgresql://runtime:fixture@remote.example/shop" },
     { DATABASE_URL: runtime.DATABASE_URL + "?host=elsewhere" },
     { DATABASE_URL: runtime.DATABASE_URL + "?sslmode=verify-full&sslmode=disable" },

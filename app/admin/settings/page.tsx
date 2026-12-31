@@ -17,7 +17,7 @@ const messages = {
     "Another edit or an existing account conflicts with this form. Review the latest values below before trying again.",
   last: "Keep at least one active owner. Promote another active account first.",
   invalid:
-    "Check the required fields, GitHub ID, locale, time zone and contact details. Confirm your change before saving.",
+    "Check the required fields, Neon Auth user ID, locale, time zone and contact details. Confirm your change before saving.",
   modules: "Overview is required. Choose only listed modules, once each.",
   unknown: "Unable to confirm the change. Reload and check the saved values before retrying.",
 };
@@ -65,14 +65,14 @@ export default async function Settings({
         {hidden(member ? "access" : "add", accessRevision, member?.id)}
         <fieldset>
           <legend>
-            {member ? "GitHub " + member.id + (member.self ? " (you)" : "") : "Add an account"}
+            {member ? member.identity + (member.self ? " (you)" : "") : "Add an account"}
           </legend>
           {member ? (
             <input type="hidden" name="target" value={member.id} />
           ) : (
             <label>
-              Numeric GitHub ID
-              <input name="target" required inputMode="numeric" pattern="[1-9][0-9]{0,19}" />
+              Neon Auth user ID
+              <input name="target" required autoComplete="off" maxLength={36} placeholder="User UUID from Neon Auth" />
             </label>
           )}
           <label>
@@ -96,8 +96,8 @@ export default async function Settings({
           )}
           {member
             ? submit(
-                "Update access for GitHub " + member.id,
-                "access changes for GitHub " + member.id,
+                "Update access for " + member.identity,
+                "access changes for " + member.identity,
               )
             : submit("Grant access", "new account access")}
         </fieldset>
@@ -321,7 +321,7 @@ export default async function Settings({
         <div id="accounts" tabIndex={-1}>
           <DashboardPanel title="User access">
             <p>
-              Verify the numeric GitHub ID before granting access. Owners can change all settings
+              Verify the Neon Auth user ID before granting access. Owners can change all settings
               and accounts. Managers and employees have read-only access to permitted screens.
               Removing your own access takes effect immediately. Keep one active owner.
             </p>

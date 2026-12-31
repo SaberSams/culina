@@ -1,4 +1,4 @@
-import {exampleMode} from "../lib/deployment.mjs";
+import { exampleMode } from "../lib/deployment.mjs";
 import type { ReactNode } from "react";
 import "../lib/ui/dashboard.css";
 import "../lib/ui/recipes.css";
@@ -8,7 +8,16 @@ export const metadata = { title: "Food business", description: "Menu and event s
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>{exampleMode()&&<aside className="example-note"><span>Sample bakery · Fictional data · Read only</span><a href="/">Storefront</a><a href="/admin">Explore dashboard</a></aside>}{children}</body>
+      <body>
+        {exampleMode() && (
+          <aside className="example-note">
+            <span>Sample bakery · Fictional data · Read only</span>
+            <a href="/">Storefront</a>
+            <a href="/admin">Explore dashboard</a>
+          </aside>
+        )}
+        {children}
+      </body>
     </html>
   );
 }

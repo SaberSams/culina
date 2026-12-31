@@ -6,11 +6,7 @@ import {
   parseBusinessSettings,
   upgradeBusinessSettings,
 } from "../lib/business-settings.ts";
-import {
-  storefrontPresets,
-  resolvePublicTheme,
-  defaultTheme,
-} from "../lib/public-theme.ts";
+import { storefrontPresets, resolvePublicTheme, defaultTheme } from "../lib/public-theme.ts";
 
 const legacy = {
   schemaVersion: 0,

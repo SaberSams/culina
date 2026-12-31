@@ -67,10 +67,7 @@ export async function startShellFixture() {
   const profiles = { fern: shellProfile("fern"), juniper: shellProfile("juniper") };
   const assets = new Map([
     ["/ui.css", readFileSync(new URL(import.meta.resolve("../../lib/ui/dashboard.css")))],
-    [
-      "/shell.css",
-      readFileSync(new URL(import.meta.resolve("../../lib/dashboard/shell.css"))),
-    ],
+    ["/shell.css", readFileSync(new URL(import.meta.resolve("../../lib/dashboard/shell.css")))],
   ]);
   const server = createServer(async (req, res) => {
     const send = (status, body = "", type = "text/plain") => {

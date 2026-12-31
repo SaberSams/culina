@@ -2,7 +2,8 @@ import { draftFields, draftLimit, websiteChange } from "./website.ts";
 import { changePages, pageAction, pageFields } from "./public-pages.ts";
 import { isStorefrontPreset } from "./public-theme.ts";
 import { setupChange, type SetupStep } from "./onboarding.ts";
-import { installationId } from "./installation.ts";
+import { neonId } from "./membership.ts";
+import { runtimeBinding } from "./installation.ts";
 import { prepareImage, type ImageEdit } from "./brand-images.ts";
 import { createHmac } from "node:crypto";
 import { resolvePrincipal, type Identity, type Lookup } from "./access.ts";
@@ -37,7 +38,7 @@ export async function ownerContext(context: Context) {
       .update(JSON.stringify(["owner-form", origin, actor.actorId, kind, revision, target]))
       .digest("hex");
   const setupProof = (step: SetupStep, revision: number) =>
-    sign("setup-" + step, revision, installationId());
+    sign("setup-" + step, revision, runtimeBinding() ?? origin);
   return {
     sign,
     setupProof,
@@ -73,11 +74,12 @@ export async function ownerContext(context: Context) {
     async read() {
       return db.transaction(async (tx) => {
         const current = await readConfiguration(tx);
-        const { rows } = await tx.query(`SELECT github_id,role,active,
+        const { rows } = await tx.query(`SELECT github_id,role,active,n.subject,
  (SELECT coalesce(max(revision),0) FROM culina_config.access_audit) AS version
- FROM public.manager_accounts ORDER BY github_id`);
+ FROM public.manager_accounts LEFT JOIN culina_config.neon_accounts n ON github_id=n.actor_id ORDER BY github_id`);
         const members = rows.map((row) => ({
           id: String(row.github_id),
+          identity: row.subject ? String(row.subject) : "Unlinked account " + row.github_id,
           role: String(row.role),
           active: row.active === true,
           self: row.github_id === actor.actorId,
@@ -157,13 +159,17 @@ export async function ownerContext(context: Context) {
         return "invalid";
       if (access) {
         if (
-          !/^[1-9]\d{0,19}$/.test(target) ||
+          (kind === "add" ? !neonId(target) || field("status")!=="active" : !/^[1-9]\d{0,19}$/.test(target)) ||
           !["owner", "manager", "employee"].includes(field("targetRole")) ||
           !["active", "inactive"].includes(field("status"))
         )
           return "invalid";
         const result = await db.transaction(async (tx) => {
           await readConfiguration(tx);
+          if(kind==="add") {
+            const {rows}=await tx.query("SELECT culina_config.add_neon_member($1,$2::uuid,$3,$4) AS result",[actor.actorId,target,field("targetRole"),revision]);
+            return rows[0]?.result;
+          }
           const { rows } = await tx.query(
             "SELECT culina_config.change_access($1,$2,$3,$4,$5,$6) AS result",
             [
@@ -172,7 +178,7 @@ export async function ownerContext(context: Context) {
               field("targetRole"),
               field("status") === "active",
               revision,
-              kind === "add",
+              false,
             ],
           );
           return rows[0]?.result;

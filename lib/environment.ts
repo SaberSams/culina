@@ -21,7 +21,11 @@ export function canonicalOrigin() {
   const vercel = hosted();
   if (vercel) requireProduction();
   const domain = env.VERCEL_PROJECT_PRODUCTION_URL;
-  const origin = value("APP_ORIGIN", vercel && domain ? "https://" + domain : !vercel ? "http://localhost:3000" : undefined, 500);
+  const origin = value(
+    "APP_ORIGIN",
+    vercel && domain ? "https://" + domain : !vercel ? "http://localhost:3000" : undefined,
+    500,
+  );
   let url: URL;
   try {
     url = new URL(origin);

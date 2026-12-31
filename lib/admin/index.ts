@@ -192,9 +192,7 @@ export interface DashboardRoutes {
 /** Host binds account lookup and domain services to one installation per request. */
 export interface DashboardHost<RequestContext, Services> {
   routes: DashboardRoutes;
-  verifiedIdentity: (
-    request: RequestContext,
-  ) => Promise<import("../access.ts").Identity | null>;
+  verifiedIdentity: (request: RequestContext) => Promise<import("../access.ts").Identity | null>;
   withInstallation: <T>(
     request: RequestContext,
     work: (scope: {

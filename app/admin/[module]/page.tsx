@@ -1,5 +1,5 @@
-import {SignOut} from "../sign-in/account.tsx";
-import {exampleMode} from "../../../lib/deployment.mjs";
+import { SignOut } from "../sign-in/account.tsx";
+import { exampleMode } from "../../../lib/deployment.mjs";
 import { notFound } from "next/navigation";
 import { isModule, moduleRegistry } from "../../../lib/admin/registry.ts";
 import { dashboard } from "../../../lib/host.ts";
@@ -26,7 +26,7 @@ export default async function Page({
       <div className="admin-exit">
         <small>{`Culina ${frameworkVersion}`}</small>
         <a href="/">Storefront</a>
-        {!exampleMode() && <SignOut/>}
+        {!exampleMode() && <SignOut />}
       </div>
     </>
   );

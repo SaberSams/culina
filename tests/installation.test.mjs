@@ -9,11 +9,7 @@ import {
   initializeModules,
   migrateApplication,
 } from "../lib/db/migrations.ts";
-import {
-  installationPlan,
-  checkInstallation,
-  InstallationError,
-} from "../lib/db/installation.ts";
+import { installationPlan, checkInstallation, InstallationError } from "../lib/db/installation.ts";
 import { configureModules } from "../lib/ui/modules.tsx";
 import { createKitchen } from "../lib/kitchen/index.ts";
 import { listingStore, product, market, review } from "../lib/catalog/listings.mjs";

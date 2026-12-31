@@ -24,10 +24,10 @@ export function runtimePool() {
   return pool;
 }
 
-let sample:Promise<ReturnType<typeof createStorage>> | undefined;
+let sample: Promise<ReturnType<typeof createStorage>> | undefined;
 export async function storage(onPending?: () => never) {
-  if(exampleMode()){
-    return sample ??= import("./example.ts").then(m=>m.openExample());
+  if (exampleMode()) {
+    return (sample ??= import("./example.ts").then((m) => m.openExample()));
   }
   const pool = runtimePool();
   // Even warm workers check the authoritative snapshot. Never serve an earlier

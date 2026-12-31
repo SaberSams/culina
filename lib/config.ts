@@ -1,5 +1,6 @@
 import type { BusinessDashboardSettings } from "./dashboard/server.ts";
 import { storagePlan } from "./configuration.ts";
+import {checkNeonLogin} from "./neon.mjs";
 import { integrationUrl } from "./deployment.mjs";
 import { endpoint, installationId } from "./installation.ts";
 import {
@@ -12,7 +13,6 @@ import {
   developmentAccent,
   hosted,
   legacyPreferences,
-
   requireProduction,
   value,
 } from "./environment.ts";
@@ -29,7 +29,10 @@ export function resolveBusinessSettings(source: "bootstrap" | { stored: unknown 
 }
 
 export function publicConfig(stored: BusinessSettings, origin = canonicalOrigin()) {
-  const business = origin === "https://example.invalid" ? parseBusinessSettings(stored) : resolveBusinessSettings({ stored });
+  const business =
+    origin === "https://example.invalid"
+      ? parseBusinessSettings(stored)
+      : resolveBusinessSettings({ stored });
   const { name, category, timeZone, primaryLocationId: locationId, enabledModules } = business;
   const settings: BusinessDashboardSettings = {
     name,
@@ -85,19 +88,35 @@ export function databaseUrl(key: "DATABASE_URL" | "MIGRATION_DATABASE_URL") {
       ? integrationUrl()
       : undefined;
   if (linked) installationId();
-  const raw = linked ?? value(key, undefined, 4000);
+  let raw = linked ?? value(key, undefined, 4000);
+  if(key==="DATABASE_URL"&&URL.canParse(raw)){
+    const url=new URL(raw);
+    checkNeonLogin(url);
+    if(url.hostname.endsWith(".neon.tech") && url.searchParams.getAll("sslmode").length===1&&url.searchParams.get("sslmode")==="require"){
+      url.searchParams.set("sslmode","verify-full");
+      raw=url.href;
+    }
+  }
   endpoint(raw);
   return raw;
 }
-export function issuer(raw=value("NEON_AUTH_BASE_URL", undefined, 500)) {
+export function issuer(raw = value("NEON_AUTH_BASE_URL", undefined, 500)) {
   if (!URL.canParse(raw)) throw Error("Invalid Neon Auth URL");
-  const url=new URL(raw);
-  if(url.protocol!=="https:" || url.username || url.password || url.hash || url.search || !url.pathname.endsWith("/auth") || raw!==url.href)
+  const url = new URL(raw);
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.hash ||
+    url.search ||
+    !url.pathname.endsWith("/auth") ||
+    raw !== url.href
+  )
     throw Error("Invalid Neon Auth URL");
   return url.href;
 }
-export function authConfig(){
-  const secret=value("NEON_AUTH_COOKIE_SECRET",undefined,1024);
-  if (secret.length<32) throw Error("Invalid Neon Auth cookie secret");
-  return {origin:canonicalOrigin(),baseUrl:issuer(),secret};
+export function authConfig() {
+  const secret = value("NEON_AUTH_COOKIE_SECRET", undefined, 1024);
+  if (secret.length < 32) throw Error("Invalid Neon Auth cookie secret");
+  return { origin: canonicalOrigin(), baseUrl: issuer(), secret };
 }

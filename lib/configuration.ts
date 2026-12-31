@@ -24,6 +24,7 @@ export const configurationHistory = [
     "5dca0796eadd8f8c2b46a0606b8c991c8dd7c814c905c0cb8a9ed8f9be7d2fcd",
   ],
   ["004", "004_onboarding.sql", "b174fb861d8a8dbff26498190b7b0f86359367bafd246ffac088b8455e00dd69"],
+  ["005","005_neon_accounts.sql","174582584f07c9aaea6b5e97516b0d9066299c65d49277c2ea4b502b8d1c5983"],
 ] as const;
 
 export function storagePlan(settings: BusinessSettings): Installation {

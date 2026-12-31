@@ -3,7 +3,18 @@ import { value } from "./environment.ts";
 
 type Reader = Pick<Session, "query">;
 
-export function installationId(id = value("CULINA_INSTALLATION_ID")) {
+export function runtimeBinding(){
+ const raw=process.env.DATABASE_URL;
+ const label=raw&&URL.canParse(raw)?new URL(raw).searchParams.get("application_name"):null;
+ const bound=label?.startsWith("culina-")?label.slice(7):undefined;
+ if(process.env.CULINA_INSTALLATION_ID!==undefined){
+   const id=installationId(value("CULINA_INSTALLATION_ID"));
+   if(bound!==undefined&&id!==bound) throw Error("Conflicting installation ID");
+   return id;
+ }
+ return bound===undefined?undefined:installationId(bound);
+}
+export function installationId(id:string = value("CULINA_INSTALLATION_ID")):string {
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))
     throw Error("Invalid configuration: CULINA_INSTALLATION_ID");
   return id.toLowerCase();
@@ -70,7 +81,7 @@ export async function installationState(
 export async function requireInstallation(tx: Reader, onPending?: () => never) {
   const state = await installationState(
     tx,
-    process.env.CULINA_INSTALLATION_ID === undefined ? undefined : installationId(),
+    runtimeBinding(),
   );
   if (state === "claim") onPending?.();
   if (state !== "ready" && state !== "unbound") throw Error("Installation unavailable");

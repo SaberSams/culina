@@ -2,6 +2,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Database, Session } from "../lib/db/index.ts";
 import { initialize, migrateApplication, migrationManifest } from "../lib/db/migrations.ts";
+import { neonId } from "../lib/membership.ts";
+import { issuer } from "../lib/config.ts";
 import { readConfiguration } from "../lib/configuration.ts";
 import { legacyPreferences } from "../lib/environment.ts";
 import { upgradeBusinessSettings } from "../lib/business-settings.ts";
@@ -17,7 +19,7 @@ import {
 } from "./configuration.ts";
 
 type Stage = "core" | "configured" | "installed" | "ready";
-type Operation = Setup & { bind?: boolean };
+type Operation = Setup & { bind?: boolean; link: {issuer:string;subject:string}; existingActor?:string };
 type Target = { id: string; database: string; runtime: string; operator: string };
 
 export function setupTarget(runtime: string, operator: string, id?: string): Target {
@@ -32,9 +34,9 @@ export function setupTarget(runtime: string, operator: string, id?: string): Tar
   return { id: installationId(id), database: a.database, runtime: a.login, operator: b.login };
 }
 
-function profileDigest() {
+function profileDigest(operation: Operation) {
   const profile = upgradeBusinessSettings(legacyPreferences());
-  return createHash("sha256").update(JSON.stringify(profile)).digest("hex");
+  return createHash("sha256").update(JSON.stringify([profile,operation.link])).digest("hex");
 }
 
 const sources = ["001_installation.sql", "002_owner_claim.sql"].map((name) => ({
@@ -53,7 +55,7 @@ async function migrateSetup(tx: Session, target: Target) {
   const login = '"' + target.runtime + '"';
   await tx.exec(`GRANT USAGE ON SCHEMA culina_setup TO ${login};
     GRANT SELECT(id,stage,database_name,runtime_login,owner_pending,claim_id) ON culina_setup.installation TO ${login};
-    GRANT EXECUTE ON FUNCTION culina_setup.accept_owner(uuid,uuid,text) TO ${login}`);
+    REVOKE EXECUTE ON FUNCTION culina_setup.accept_owner(uuid,uuid,text) FROM ${login}`);
 }
 
 async function record(tx: Session, target: Target, operation: Operation, digest: string | null) {
@@ -121,7 +123,7 @@ async function checkpoint(
   if (typeof pending !== "boolean") throw Error("Invalid owner state");
   if (operation.kind === "init") {
     if (row.initial_owner !== operation.ownerActorId) throw Error("Conflicting initial owner");
-    if (stage === "core" && row.profile_digest !== profileDigest())
+    if (stage === "core" && row.profile_digest !== profileDigest(operation))
       throw Error("Conflicting initial profile");
     if (pending) {
       if ((await tx.query("SELECT 1 FROM public.manager_accounts LIMIT 1")).rows.length)
@@ -187,6 +189,17 @@ async function preflight(tx: Session, runtime: Database, target: Target) {
   return challenge;
 }
 
+// A trusted operator binds an existing account by its stable actor key, never by email.
+// Retry only the same pair. The application role cannot insert a mapping for an old account.
+export async function linkAccount(tx:Session,actor:string,link:Operation["link"]) {
+ if(!/^[1-9][0-9]{0,19}$/.test(actor)||!neonId(link.subject)||issuer(link.issuer)!==link.issuer) throw Error("Invalid member binding");
+ const check=await tx.query("SELECT 1 FROM public.manager_accounts WHERE github_id=$1 AND active FOR UPDATE",[actor]);
+ if(check.rows.length!==1)throw Error("Missing active member");
+ await tx.query("INSERT INTO culina_config.neon_accounts(actor_id,issuer,subject) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[actor,link.issuer,link.subject]);
+ const result=await tx.query("SELECT 1 FROM culina_config.neon_accounts WHERE actor_id=$1 AND issuer=$2 AND subject=$3",[actor,link.issuer,link.subject]);
+ if(result.rows.length!==1)throw Error("Conflicting member binding");
+}
+
 async function next(
   tx: Session,
   runtime: Database,
@@ -206,7 +219,7 @@ async function next(
          (n.nspname='public' AND c.relkind IN ('r','p','f','m','v','S'))) AS empty`,
     );
     if (empty.rows[0]?.empty !== true) throw Error("Initial setup requires an empty database");
-    const digest = profileDigest();
+    const digest = profileDigest(operation);
     await initialize(db, { kind: "fresh", runtimeRole: target.runtime });
     await record(tx, target, operation, digest);
     return "core";
@@ -219,13 +232,26 @@ async function next(
     );
     if (!owner.rows.length) throw Error("Missing active owner");
     await installPlatform(db, target.runtime, operation);
-    if (stage) return advance(tx, stage, "installed");
+    if(!operation.existingActor)throw Error("Select the verified legacy actor");
+    await linkAccount(tx,operation.existingActor,operation.link);
+    if(stage) {
+      await migrateSetup(tx,target);
+      return advance(tx,stage,"installed");
+    }
     await record(tx, target, operation, null);
     return "installed";
   }
   if (stage === "core") {
-    await migrateConfiguration(tx, operation, true);
+    if(operation.kind!=="init") throw Error("Unexpected setup stage");
+    await migrateConfiguration(tx,operation);
+    await linkAccount(tx,operation.ownerActorId,operation.link);
+    await tx.exec("UPDATE culina_setup.installation SET owner_pending=false WHERE singleton");
     return advance(tx, stage, "configured");
+  }
+  if(operation.kind==="init") {
+    if(current?.pending)throw Error("Resolve existing owner authorization before upgrading");
+    const found=await tx.query("SELECT 1 FROM culina_config.neon_accounts WHERE actor_id=$1 AND issuer=$2 AND subject=$3",[operation.ownerActorId,operation.link.issuer,operation.link.subject]);
+    if(found.rows.length!==1)throw Error("Owner identity mismatch");
   }
   if (stage === "configured") {
     const { settings } = await readConfiguration(tx);
@@ -256,45 +282,3 @@ export async function initializePlatform(
   }
 }
 
-/** Operator-only. A replacement invalidates all OAuth attempts started under the old claim. */
-export async function authorizeOwner(
-  operator: Database,
-  runtime: Database,
-  target: Target,
-  ownerActorId: string,
-) {
-  await operator.transaction(async (tx) => {
-    const challenge = await preflight(tx, runtime, target);
-    const current = await checkpoint(tx, target, { kind: "init", ownerActorId });
-    if (current?.stage !== "ready" || !current.pending || current.upgraded)
-      throw Error("Initial authorization unavailable");
-    await runtime.transaction(async (reader) => {
-      await verifyRuntime(reader, target, challenge);
-      if ((await inspectStorage(reader, target.id)) !== "claim")
-        throw Error("Runtime verification failed");
-    });
-    await tx.exec("LOCK TABLE public.manager_accounts IN SHARE ROW EXCLUSIVE MODE");
-    if (
-      (
-        await tx.query(
-          "SELECT 1 FROM public.manager_accounts UNION ALL SELECT 1 FROM culina_config.access_audit LIMIT 1",
-        )
-      ).rows.length
-    )
-      throw Error("Conflicting access history");
-    await tx.query(
-      "UPDATE culina_setup.owner_claims SET revoked_at=clock_timestamp() WHERE installation_id=$1 AND consumed_at IS NULL AND revoked_at IS NULL",
-      [target.id],
-    );
-    const result = await tx.query(
-      `WITH issued AS (
-        INSERT INTO culina_setup.owner_claims(installation_id,subject,expires_at)
-        VALUES ($1,$2,clock_timestamp()+interval '15 minutes') RETURNING id
-      )
-      UPDATE culina_setup.installation SET claim_id=issued.id,updated_at=clock_timestamp()
-      FROM issued WHERE installation.id=$1 AND owner_pending AND initial_owner=$2 RETURNING 1`,
-      [target.id, ownerActorId],
-    );
-    if (result.rows.length !== 1) throw Error("Owner authorization conflict");
-  });
-}

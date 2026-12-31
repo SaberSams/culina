@@ -3,11 +3,7 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import {
-  defaultTheme,
-  resolvePublicTheme,
-  storefrontPresets,
-} from "../lib/public-theme.ts";
+import { defaultTheme, resolvePublicTheme, storefrontPresets } from "../lib/public-theme.ts";
 
 // Compile the real server component in isolation. Only React and the theme contract belong here.
 const bundle = await build({

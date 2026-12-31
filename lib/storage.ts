@@ -3,13 +3,7 @@ import type { PoolClient } from "./kitchen/driver.ts";
 import { Pool } from "pg";
 import { withDatabase, type Database } from "./db/index.ts";
 import { createKitchen, type Sql, type KitchenSettings } from "./kitchen/index.ts";
-import {
-  listingStore,
-  storefront,
-  evidence,
-  market,
-  product,
-} from "./catalog/listings.mjs";
+import { listingStore, storefront, evidence, market, product } from "./catalog/listings.mjs";
 import { priceBook } from "./costing/prices.mjs";
 import { production } from "./costing/production.mjs";
 import type { ModuleServices } from "./ui/modules.tsx";
@@ -31,7 +25,10 @@ export function connection(url: string) {
     options: "-c search_path=public",
   });
 }
-export function createStorage(pool: {query:PoolClient["query"];connect():Promise<PoolClient>}, config: ReturnType<typeof publicConfig>) {
+export function createStorage(
+  pool: { query: PoolClient["query"]; connect(): Promise<PoolClient> },
+  config: ReturnType<typeof publicConfig>,
+) {
   const run = async (text: string, args: unknown[] = []) => (await pool.query(text, args)).rows;
   const sql = ((parts: TemplateStringsArray, ...args: unknown[]) =>
     run(
@@ -126,7 +123,7 @@ export function createStorage(pool: {query:PoolClient["query"];connect():Promise
       'SELECT github_id AS "actorId", active, role FROM manager_accounts WHERE github_id=$1',
       [subject],
     );
-    return row ?? null;
+    return row ? {active:row.active===true,role:row.role,actorId:row.actorId} : null;
   };
   return {
     config,

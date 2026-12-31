@@ -46,10 +46,12 @@ function refreshOwnerViews() {
 
 export async function owner() {
   const user = await verifySession();
-  if (!user || user.provider!=="account") return null;
+  if (!user || user.provider !== "account") return null;
   const { db, lookup } = await storage(notFound);
-  const { origin, secret,baseUrl } = authConfig();
- const key=createHmac("sha256",secret).update("culina-owner-forms:"+baseUrl).digest();
+  const { origin, secret, baseUrl } = authConfig();
+  const key = createHmac("sha256", secret)
+    .update("culina-owner-forms:" + baseUrl)
+    .digest();
   return ownerContext({
     db,
     lookup,

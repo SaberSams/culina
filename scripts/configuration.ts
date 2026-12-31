@@ -102,6 +102,8 @@ export async function installStorage(tx: Session, runtimeRole: string, settings:
       GRANT INSERT ON operations.ingredient_prices TO ${role};
       GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA operations TO ${role};
       GRANT SELECT,INSERT,DELETE ON culina_config.brand_assets TO ${role};
+      GRANT SELECT ON culina_config.neon_accounts TO ${role};
+      GRANT EXECUTE ON FUNCTION culina_config.add_neon_member(text,uuid,text,integer) TO ${role};
       GRANT SELECT(revision) ON culina_config.access_audit TO ${role};
       GRANT EXECUTE ON FUNCTION culina_config.change_access(text,text,text,boolean,integer,boolean) TO ${role};
       GRANT SELECT ON culina_config.schema_migrations,culina_config.business_settings,culina_config.module_activation TO ${role};

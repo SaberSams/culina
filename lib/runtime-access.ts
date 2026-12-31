@@ -34,6 +34,7 @@ const access: Record<string, Access> = {
   "operations.listings": edit,
   "operations.ingredient_prices": append,
   "operations.production": edit,
+  "culina_config.neon_accounts": {},
   "culina_config.schema_migrations": {},
   "culina_config.business_settings": { update: ["revision"] },
   "culina_config.module_activation": { update: ["enabled", "revision"] },
@@ -103,11 +104,13 @@ export async function runtimeAccess(
       "SELECT has_function_privilege('culina_config.change_access(text,text,text,boolean,integer,boolean)', 'EXECUTE') AS allowed",
     );
     if (procedure.rows[0]?.allowed !== true) return false;
+    const add = await session.query("SELECT has_function_privilege('culina_config.add_neon_member(text,uuid,text,integer)', 'EXECUTE') AS allowed");
+    if (add.rows[0]?.allowed !== true) return false;
     if (managed) {
       const claim = await session.query(
         "SELECT has_function_privilege('culina_setup.accept_owner(uuid,uuid,text)', 'EXECUTE') AS allowed",
       );
-      if (claim.rows[0]?.allowed !== true) return false;
+      if (claim.rows[0]?.allowed !== false) return false;
     }
   }
   // PostgreSQL may reorder WHERE predicates. Guard the sequence-only function

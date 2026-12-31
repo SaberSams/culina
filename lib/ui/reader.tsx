@@ -1,12 +1,7 @@
 /** Kitchen reference view with temporary batch sizing and a dedicated landscape print card. */
 "use client";
 import { useRef, useState, useEffect } from "react";
-import {
-  batch,
-  decimal,
-  weightTargets,
-  packageFactor,
-} from "../kitchen/recipe-scale.mjs";
+import { batch, decimal, weightTargets, packageFactor } from "../kitchen/recipe-scale.mjs";
 import { lineLabel } from "../kitchen/cards.mjs";
 import type { Body, Card } from "../kitchen/index.ts";
 import { Field } from "./controls.tsx";

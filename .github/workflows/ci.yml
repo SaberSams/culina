@@ -53,6 +53,8 @@ jobs:
         if: always()
       - run: npm run build
         if: always()
+      - run: node scripts/smoke.mjs
+        if: always()
       - run: npm test
         if: always()
       - name: Race independent PostgreSQL sessions

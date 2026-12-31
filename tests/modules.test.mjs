@@ -1,9 +1,4 @@
-import {
-  moduleIds,
-  moduleRegistry,
-  moduleForCommand,
-  isExtension,
-} from "../lib/admin/registry.ts";
+import { moduleIds, moduleRegistry, moduleForCommand, isExtension } from "../lib/admin/registry.ts";
 import { PGlite } from "@electric-sql/pglite";
 import { initialize, initializeModules, provision } from "../lib/db/migrations.ts";
 import { priceBook } from "../lib/costing/prices.mjs";

@@ -10,7 +10,7 @@ import {
   storagePlan,
 } from "./configuration.ts";
 import { developmentAccent, hosted, requireProduction } from "./environment.ts";
-import { endpoint, installationId, installationState } from "./installation.ts";
+import { endpoint, runtimeBinding, installationState } from "./installation.ts";
 import { runtimeAccess } from "./runtime-access.ts";
 
 // Operator output only. Never interpolate a driver error, deployment value or database row.
@@ -18,7 +18,7 @@ export const guidance = {
   deployment:
     "Use production deployment metadata or a local runtime. Remove operator and seed settings.",
   configuration:
-    "Check the canonical origin, OAuth settings, session key and runtime database URL.",
+    "Check the canonical origin, Neon Auth URL, cookie secret and runtime database URL.",
   unavailable: "Check connectivity, TLS and database availability, then retry.",
   target: "Stop and verify the database, login and original installation binding.",
   permissions: "Check the dedicated runtime login, role memberships and grants with the operator.",
@@ -28,7 +28,7 @@ export const guidance = {
     "Hold traffic and reconcile installation history and saved settings with a verified backup.",
   incompatible: "Hold traffic and verify the application version and database compatibility.",
   claim:
-    "Keep traffic paused. Authorize the initial owner from the operator shell and complete GitHub sign-in.",
+    "Keep traffic paused. Authorize the initial owner from the operator shell and verify the existing installation before switching sign-in.",
   owner: "Verify active owner access through the trusted operator before serving traffic.",
   ready: "Installation checks passed. Verify sign-in and public pages before serving traffic.",
 } as const;
@@ -158,7 +158,7 @@ export async function readiness(connect: Connect): Promise<State> {
     if (hosted()) requireProduction();
     if (
       process.env.MIGRATION_DATABASE_URL ||
-      process.env.OWNER_GITHUB_ID ||
+      process.env.OWNER_NEON_ID ||
       process.env.ALLOW_SYNTHETIC_SEED
     )
       return "deployment";
@@ -172,7 +172,7 @@ export async function readiness(connect: Connect): Promise<State> {
     developmentAccent();
     runtime = databaseUrl("DATABASE_URL");
     ({ database, login } = endpoint(runtime));
-    if (process.env.CULINA_INSTALLATION_ID !== undefined) expected = installationId();
+    expected=runtimeBinding();
   } catch {
     return "configuration";
   }

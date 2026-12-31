@@ -1,5 +1,7 @@
 import { createInterface } from "node:readline";
 import { Writable, type Readable } from "node:stream";
+import {neonId} from "../lib/membership.ts";
+import {issuer} from "../lib/config.ts";
 import { neonDirect } from "../lib/neon.mjs";
 
 // Keep one terminal session through confirmation. A paste can submit its own
@@ -44,23 +46,24 @@ export function setupPrompts(source: Readable, screen: Writable) {
     }
   }
 
+  async function authUrl(){return issuer(await ask("Paste the Neon Auth URL for this branch (hidden)."));}
   async function ownerId() {
     for (;;) {
-      const id = await ask("Enter the owner's numeric GitHub ID (hidden) and press Enter.");
-      if (/^[1-9][0-9]{0,19}$/.test(id)) return id;
-      if (id) screen.write("Enter the numeric GitHub ID from api.github.com/users/USERNAME.\n");
+      const id = await ask("Enter the owner's Neon Auth user ID (hidden) and press Enter.");
+      if (neonId(id)) return id;
+      if (id) screen.write("Enter the Neon Auth user ID (UUID) from the Users tab.\n");
     }
   }
 
-  async function confirm(action: string, target: URL, owner: string) {
+  async function confirm(action: string, target: URL, owner: string, authority:string) {
     screen.write("\n" + action + "\n");
     screen.write("Database: " + target.hostname + target.pathname + "\n");
-    screen.write("GitHub ID: " + owner + "\n");
+    screen.write("Auth: "+authority+"\nNeon Auth ID: " + owner + "\n");
     for (;;) {
       const answer = await ask("Type yes to proceed or no to cancel (hidden), then press Enter.");
       if (answer) return answer === "yes";
     }
   }
 
-  return { connection, ownerId, confirm, close: () => input.close() };
+  return { connection, authUrl, ownerId, confirm, close: () => input.close() };
 }
