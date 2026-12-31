@@ -15,7 +15,7 @@ export async function verifySession() {
   if (exampleMode()) return identity("example", "1");
   if (!process.env.NEON_AUTH_BASE_URL || !process.env.NEON_AUTH_COOKIE_SECRET) return null;
   // Ask the branch to confirm the session on every protected operation.
-  const { data, error } = await neonAuth().getSession({query:{disableCookieCache:"true"}});
+  const { data, error } = await neonAuth().getSession({ query: { disableCookieCache: "true" } });
   if (error || !data?.user) return null;
   const { pool } = await storage();
   return member(pool, authConfig().baseUrl, data.user);

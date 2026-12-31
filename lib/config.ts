@@ -29,7 +29,7 @@ export function resolveBusinessSettings(source: "bootstrap" | { stored: unknown 
 }
 
 export function publicConfig(stored: BusinessSettings, exampleOrigin?: string) {
-  const origin=exampleOrigin??canonicalOrigin();
+  const origin = exampleOrigin ?? canonicalOrigin();
   const business =
     exampleOrigin !== undefined
       ? parseBusinessSettings(stored)

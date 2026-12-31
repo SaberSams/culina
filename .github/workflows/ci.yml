@@ -25,6 +25,7 @@ jobs:
           --health-cmd "pg_isready -U postgres -d culina_ci"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
+      CULINA_CHROME: google-chrome
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - name: Clone the exact revision with its native Git object format

@@ -10,7 +10,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     <html lang="en">
       <body>
         {exampleMode() && (
-          <aside className="example-note">
+          <aside className="example-note" aria-label="Example data">
             <span>Sample bakery · Fictional data · Read only</span>
             <a href="/">Storefront</a>
             <a href="/admin">Explore dashboard</a>
