@@ -10,6 +10,8 @@ Record meaningful changes in UTC. Use a revision or issue link when work spans s
 
 2026-12-31 19:29 UTC · [Database selection checks](https://github.com/SaberSams/culina/actions/runs/53024934903) verified that `DATABASE_URL` alone selects the correct storefront and denies private reads. The [connected browser pass](https://github.com/SaberSams/culina/actions/runs/53025275873) used synthetic email codes to complete first sign-in, business selection, theme, modules and sign-out. The upgrade now requires a linked owner and rejects a second issuer. Verified all original SQL files against the base revision.
 
+2026-12-31 19:32 UTC · [Vercel status on PR 68](https://github.com/SaberSams/culina/pull/68#issuecomment-8263545436) reported two failed automatic previews. The project roots still select `starter` and `apps/demo`. The Vercel connection returned 404 for these project and deployment records. The GitHub report confirmed both paths. [Combined CI](https://github.com/SaberSams/culina/actions/runs/53025653510) passed the clean install, full check, root production build, Chrome and disposable PostgreSQL checks. Follow the [cutover guide](docs/vercel-neon.md#move-an-existing-vercel-project) once the production branch is ready. Hosting settings were left unchanged.
+
 ## Persistent project previews
 
 2026-12-30 03:28 UTC · [PR 66](https://github.com/SaberSams/culina/pull/66) passed [Culina CI](https://github.com/SaberSams/culina/actions/runs/52668954868) at `5043e01` but Vercel tried to build the persistent app in Preview. Reproduced the failure and added a Git Preview skip to both persistent configurations. Verify the skip, forced build protection, Production and the independent demo. Local npm returned HTTP 403.

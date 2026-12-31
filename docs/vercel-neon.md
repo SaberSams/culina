@@ -2,7 +2,16 @@
 
 ## Preview the example
 
-Import your copy as a Next.js project in Vercel. Use the repository root and defaults. You can deploy the example storefront without configuring a separate service, build token or sign-in provider. On projects previously pointed at a subdirectory, reset the project root to `./` and clear the old build, output, install and ignored-build overrides. Remove old GitHub OAuth and Culina session settings from this project after cutover. Leave database and sign-in settings out of Preview. Visit `/`, `/menu`, `/schedule` and `/admin` to check the example. Each build creates its own synthetic snapshot.
+Import your copy as a Next.js project in Vercel. Use the repository root and defaults. Leave database and sign-in settings out of Preview. Visit `/`, `/menu`, `/schedule` and `/admin` to check the example. Each build creates its own synthetic snapshot. This path needs no installer service, package registry token or sign-in provider.
+
+## Move an existing Vercel project
+
+A checkout of this version has no `starter` or `apps/demo` directory. An old project pointing at either directory can fail before it runs npm. Coordinate the change with the production branch. Keep the previous Git revision, project settings and database backup available until verification is complete.
+
+1. Identify the project that owns the intended domain. Retain that project and its database connection. Verify a disposable copy of the new layout first. Do not change the shared build root while other active branches still require the old layout.
+2. At cutover, open **Settings → Build and Deployment**. Clear the subdirectory under [Root Directory](https://vercel.com/docs/builds/configure-a-build#root-directory) to use the repository root. Select **Next.js**. Reset custom install, build, output and ignored-build settings to their defaults.
+3. For an existing business, follow the [upgrade procedure](database.md#history-and-upgrades) before switching traffic. Replace the previous GitHub OAuth and session settings with the matching Neon Auth settings. Keep the operator login out of all web environments. For a sample-only deployment leave the business settings unset.
+4. Deploy the reviewed revision and check the public pages, staff access, database identity and publication state. Once the remaining project is verified, disconnect the old demo project's Git link if it is no longer needed. Check domain and storage dependencies first. No database or project deletion is necessary.
 
 ## Connect a fresh business
 
